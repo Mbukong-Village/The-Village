@@ -1,0 +1,21 @@
+# Local development database only. Production uses Azure Database for PostgreSQL.
+services:
+  db:
+    image: postgres:18
+    container_name: village-db
+    environment:
+      POSTGRES_DB: village
+      POSTGRES_USER: village
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-village_dev}
+    ports:
+      - "5432:5432"
+    volumes:
+      - village-db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U village -d village"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  village-db-data:
