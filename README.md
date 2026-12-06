@@ -13,12 +13,25 @@ Monorepo for The Village App. Current scope: Sprint 1, authentication and user m
 
 - .NET SDK 11 (`brew install --cask dotnet-sdk`)
 - Node.js 26+ and npm
+- A Docker engine for the local database, e.g. Colima (`brew install colima docker docker-compose`)
 
 ## Setup
 
 ```sh
 cp .env.example .env    # fill in values; never commit .env
+dotnet tool restore     # installs dotnet-ef from dotnet-tools.json
 cd web && npm install
+```
+
+## Database (local PostgreSQL)
+
+```sh
+colima start                     # Docker engine (after each reboot)
+docker compose up -d --wait      # postgres:18 on localhost:5432 (db/user: village)
+cd api
+dotnet ef database update --project Api                                        # apply migrations
+dotnet ef migrations add <Name> --project Api --output-dir Data/Migrations     # after changing the model
+docker exec -it village-db psql -U village -d village                          # SQL shell
 ```
 
 ## API
