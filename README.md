@@ -1,5 +1,7 @@
 # The Village App
 
+Will host the source code for everything the Village.
+
 Monorepo for The Village App. Current scope: Sprint 1, authentication and user management (see `SPEC.md` and `mvp.md`).
 
 | Folder | What |
