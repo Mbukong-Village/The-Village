@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-The Village App is a monorepo that so far holds only a skeleton: no features yet. `mvp.md` is the sprint plan; `SPEC.md` is the source of truth for Sprint 1 (auth & user management): user stories, roles (Member / Moderator / Admin; "unverified" is a user status, not a role), API endpoints under `/api/v1`, and DB tables. Its "Assumptions" section lists open questions; don't treat those answers as decided. Decided so far: password minimum is 8 characters.
+The Village App is a monorepo that so far holds only a skeleton: no features yet. `mvp.md` is the sprint plan; `SPEC.md` is the source of truth for Sprint 1 (auth & user management): user stories, roles (Member / Moderator / Admin; "unverified" is a user status, not a role), API endpoints under `/api/v1`, and DB tables. Its "Decisions" section records settled choices (one community with no village entity, parent-managed child profiles for under-10s with one managing parent per family, own ASP.NET Core Identity + JWT, PostgreSQL, Azure Communication Services, web first with mobile later).
 
 ## Commands
 
