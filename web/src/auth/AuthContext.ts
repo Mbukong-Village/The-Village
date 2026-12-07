@@ -6,8 +6,6 @@ export interface AuthState {
   user: Me | null | undefined
   login(email: string, password: string): Promise<void>
   logout(): Promise<void>
-  /** Re-read the signed-in user (e.g. after a profile update). */
-  refresh(): Promise<void>
   setUser(user: Me | null): void
 }
 

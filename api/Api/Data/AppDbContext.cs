@@ -13,7 +13,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Profile> Profiles => Set<Profile>();
     public DbSet<ChildProfile> ChildProfiles => Set<ChildProfile>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
-    public DbSet<OneTimeToken> OneTimeTokens => Set<OneTimeToken>();
     public DbSet<RoleRequest> RoleRequests => Set<RoleRequest>();
 
     // Fixed IDs and stamps so the seed data is identical in every migration.
@@ -96,13 +95,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasIndex(r => r.Status);
             e.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(r => r.Role).WithMany().HasForeignKey(r => r.RoleId).OnDelete(DeleteBehavior.Cascade);
-        });
-
-        b.Entity<OneTimeToken>(e =>
-        {
-            e.HasIndex(t => t.TokenHash).IsUnique();
-            e.Property(t => t.Purpose).HasConversion<string>().HasMaxLength(20);
-            e.HasOne(t => t.User).WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

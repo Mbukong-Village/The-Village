@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261206235925_RolesAndRoleRequests";
+    public override string LastMigrationId => "20261207012741_RemoveOneTimeTokens";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -83,49 +83,6 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_child_profiles_parent_user_id");
 
                 b.ToTable("child_profiles");
-            });
-
-        modelBuilder.Entity("Api.Data.Entities.OneTimeToken", b =>
-            {
-                b.Property<Guid>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("uuid")
-                    .HasColumnName("id");
-
-                b.Property<DateTimeOffset>("ExpiresAt")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("expires_at");
-
-                b.Property<string>("Purpose")
-                    .IsRequired()
-                    .HasMaxLength(20)
-                    .HasColumnType("character varying(20)")
-                    .HasColumnName("purpose");
-
-                b.Property<string>("TokenHash")
-                    .IsRequired()
-                    .HasColumnType("text")
-                    .HasColumnName("token_hash");
-
-                b.Property<DateTimeOffset?>("UsedAt")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("used_at");
-
-                b.Property<Guid>("UserId")
-                    .HasColumnType("uuid")
-                    .HasColumnName("user_id");
-
-                b.HasKey("Id")
-                    .HasName("pk_one_time_tokens");
-
-                b.HasIndex("TokenHash")
-                    .IsUnique()
-                    .HasDatabaseName("ix_one_time_tokens_token_hash");
-
-                b.HasIndex("UserId")
-                    .HasDatabaseName("ix_one_time_tokens_user_id");
-
-                b.ToTable("one_time_tokens");
             });
 
         modelBuilder.Entity("Api.Data.Entities.Profile", b =>
@@ -603,18 +560,6 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("fk_child_profiles_users_parent_user_id");
 
                 b.Navigation("Parent");
-            });
-
-        modelBuilder.Entity("Api.Data.Entities.OneTimeToken", b =>
-            {
-                b.HasOne("Api.Data.Entities.User", "User")
-                    .WithMany()
-                    .HasForeignKey("UserId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired()
-                    .HasConstraintName("fk_one_time_tokens_users_user_id");
-
-                b.Navigation("User");
             });
 
         modelBuilder.Entity("Api.Data.Entities.Profile", b =>

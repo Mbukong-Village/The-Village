@@ -60,7 +60,6 @@ Web clients use Identity's session cookie (HttpOnly, Secure, SameSite=Lax, 14 da
 - **role_requests:** `id`, `user_id`, `role_id`, `status` (pending / approved / rejected), `reviewed_by` (null), `reviewed_at` (null), `created_at`
 - **user_roles:** `user_id`, `role_id` (composite PK), `granted_by`, `granted_at`
 - **refresh_tokens:** `id`, `user_id`, `token_hash`, `expires_at`, `revoked_at`, `created_at` (unused while Identity's built-in tokens are used; kept for per-device logout later)
-- **one_time_tokens:** `id`, `user_id`, `purpose` (verify_email / reset_password / set_password), `token_hash`, `expires_at`, `used_at`
 
 ## Decisions
 
@@ -68,7 +67,7 @@ Web clients use Identity's session cookie (HttpOnly, Secure, SameSite=Lax, 14 da
 2. Roles are Parent, Mentor, Specialist, Moderator and Admin. Users pick Parent, Mentor or Specialist at sign-up; Mentor and Specialist need Admin approval. Only Parents manage child profiles; children have no login.
 3. Anyone under 10 (by date of birth) must be a child profile under a parent.
 4. Sign-in is email and password only, and email must be verified before login.
-5. Identity is our own: ASP.NET Core Identity (no Entra External ID), using its built-in cookie for web and its bearer/refresh tokens for mobile. Tokens are opaque (Data Protection), not JWTs, so production needs a shared, persisted Data Protection key ring.
+5. Identity is our own: ASP.NET Core Identity (no Entra External ID), using its built-in cookie for web and its bearer/refresh tokens for mobile. Tokens are opaque (Data Protection), not JWTs, so production needs a shared, persisted Data Protection key ring. Verification, reset and set-password links use Identity's token providers, so no token table is needed for them.
 6. Tokens: access 15 min, refresh 14 days. Lockout: 15 min after 5 failed logins. Password: 8+ characters with an uppercase letter, a lowercase letter, a digit and a symbol.
 7. Stack: Azure Database for PostgreSQL (EF Core + Npgsql); Azure Communication Services for email.
 8. Clients: web now, mobile later.
