@@ -5,7 +5,7 @@ import { MINIMUM_AGE, ageOn, isStrongPassword } from '../lib/rules'
 /*
  * In-browser stand-in for the real API. It follows the same rules and returns the same error
  * shapes, keeps its data in localStorage (so it survives reloads), and waits briefly to feel real.
- * New accounts are treated as already verified. Demo login: demo@village.test / Demo!pass1
+ * Used by the page tests. New accounts are treated as already verified. Demo login: demo@village.test / Demo!pass1
  */
 
 interface StubUser {
@@ -91,6 +91,10 @@ export const stubAuthApi: AuthApi = {
       },
     }
     save(db)
+  },
+
+  async verifyEmail() {
+    await wait() // stub accounts are verified when they're created
   },
 
   async login(email, password) {

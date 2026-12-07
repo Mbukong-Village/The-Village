@@ -5,6 +5,7 @@ import { LoginPage } from './pages/LoginPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
+import { VerifyEmailPage } from './pages/VerifyEmailPage'
 import { ProfileSetupPage } from './pages/ProfileSetupPage'
 import { HomePage } from './pages/HomePage'
 
@@ -20,8 +21,9 @@ export const routes = [
           { path: '/forgot-password', element: <ForgotPasswordPage /> },
         ],
       },
-      // Reachable signed in or out: the link comes from an email.
+      // Reachable signed in or out: these links come from emails.
       { path: '/reset-password', element: <ResetPasswordPage /> },
+      { path: '/verify-email', element: <VerifyEmailPage /> },
       {
         element: <RequireAuth />,
         children: [

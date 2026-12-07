@@ -62,6 +62,7 @@ npm test           # Vitest + Testing Library (npm run test:watch to rerun on sa
 npx vitest run -t "logs out"   # tests whose name matches
 ```
 
-The web app currently runs against an in-browser stub of the API (`src/api/stubAuthApi.ts`), so it works
-without the API running. Demo login: `demo@village.test` / `Demo!pass1`. Reset links are printed to the
-browser console. Colors, fonts and spacing live only in `src/theme.css`.
+The web app calls the API at `VITE_API_BASE_URL`, read from the repo-root `.env` (copy `.env.example`;
+the default is `http://localhost:5190`), so start the database and API first. Verification and reset links
+appear in the API log as `[DEV EMAIL]` lines; open them in the browser. The page tests use an in-browser
+stub instead (`src/api/stubAuthApi.ts`). Colors, fonts and spacing live only in `src/theme.css`.
