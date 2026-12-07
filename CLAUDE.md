@@ -21,6 +21,7 @@ Database (local Postgres 18 in Docker via Colima; connection string in `Api/apps
 
 Web (run from `web/`):
 - `npm run dev` (http://localhost:5173), `npm run build` (runs `tsc -b` type-check first, then `vite build`), `npm run lint` (oxlint, not ESLint)
+- `npm test` (Vitest, jsdom); one test: `npx vitest run -t "<name>"`
 
 ## Architecture
 
@@ -31,6 +32,11 @@ Web (run from `web/`):
   - Emails go through `IEmailSender<User>`; `LogEmailSender` logs the links (dev stand-in for Azure Communication Services).
   - `Api/Data/`: EF Core + Npgsql. `AppDbContext` extends `IdentityDbContext` with Guid keys and remaps Identity's tables to SPEC.md names (`users`, `roles`, `user_roles`, ...); everything is snake_case via `UseSnakeCaseNamingConvention()`, so check generated names for digits (e.g. `KeptAfter10At` needed an explicit `HasColumnName`). Identity's `access_failed_count`/`lockout_end` replace SPEC's `failed_logins`/`locked_until`; set both `email_confirmed` and `email_verified_at` on verification. Enums are stored as strings.
   - `Api.Tests/` is xUnit integration tests. `Infrastructure/ApiFactory` (a `WebApplicationFactory<Program>`, shared via the `[Collection("api")]` fixture) starts one Testcontainers Postgres per run, applies migrations, sets config with `UseSetting` (Admin email, CORS origin, high rate limits), and swaps in `CapturedEmails` so tests can follow verify/reset links. Use `factory.CreateApiClient()` (HTTPS base address, needed for the Secure cookie) and the `TestApi` helpers (`CreateUserAsync`, `CookieClientAsync`, `BearerClientAsync`); use unique emails (`TestApi.NewEmail()`) since tests share one database. Tests that need different settings use `factory.WithWebHostBuilder(...)`.
-- `web/`: React 19 + TypeScript 7 + Vite 8. `src/App.tsx` is a placeholder.
+- `web/`: React 19 + TypeScript 7 + Vite 8 + React Router 8 (`router.tsx` exports `routes`, reused by tests with `createMemoryRouter`).
+  - All API access goes through the `AuthApi` interface in `src/api/authApi.ts`; `authApi` there is the single swap point (currently `stubAuthApi`, an in-browser fake in localStorage that mirrors the API's rules and error shapes; demo `demo@village.test` / `Demo!pass1`). `src/api/types.ts` mirrors the API contracts and its problem+json errors as `ApiError` (`title` = machine code like `invalid_credentials`).
+  - `auth/`: `AuthProvider` loads the user via `getMe()` on startup (`user` is `undefined` while loading, `null` when signed out). `RequireAuth` guards `/` and `/profile-setup` (signed out → `/login` with `state.from`; profile incomplete → `/profile-setup`); `RedirectIfSignedIn` guards the signed-out pages and returns users to `state.from`.
+  - Forms use `lib/useForm` (errors show after blur or submit; failed submit focuses the first invalid field; validators return `undefined` for valid fields), `lib/validators` + `lib/rules` (same rules as the API), and `lib/errors` (`friendlyError`, `fieldErrorsFrom` map API errors to plain-language messages).
+  - `src/theme.css` is the only place colors, fonts, sizes, spacing and radii are defined (CSS variables); everything else must use `var(--…)` so the design system can replace that one file.
+  - Tests: `src/test/renderApp.tsx` renders the whole app at a path with the stub (no delay under `MODE === 'test'`); `src/test/setup.ts` clears localStorage before each test.
 - Config: one root `.env.example`. API settings use ASP.NET's `Section__Key` env var form (e.g. `ConnectionStrings__Default`, `Jwt__SigningKey`). Only `VITE_*` vars reach the browser. Nothing loads a root `.env` yet: .NET doesn't read `.env` files natively, and Vite looks in `web/`, so wiring that up is part of the first feature that needs config.
 - Planned infra (Sprint 0 in `mvp.md`, not built yet): Azure, Terraform, API gateway, GitHub CI/CD.

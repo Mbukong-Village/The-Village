@@ -1,8 +1,12 @@
+import { RouterProvider } from 'react-router'
+import { AuthProvider } from './auth/AuthProvider'
+import { router } from './router'
+
 function App() {
   return (
-    <main>
-      <h1>The Village App</h1>
-    </main>
+    <AuthProvider>
+      <RouterProvider router={router} />
+    </AuthProvider>
   )
 }
 

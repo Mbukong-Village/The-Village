@@ -58,4 +58,10 @@ cd web
 npm run dev        # http://localhost:5173
 npm run build      # type-check (tsc) and production build
 npm run lint       # oxlint
+npm test           # Vitest + Testing Library (npm run test:watch to rerun on save)
+npx vitest run -t "logs out"   # tests whose name matches
 ```
+
+The web app currently runs against an in-browser stub of the API (`src/api/stubAuthApi.ts`), so it works
+without the API running. Demo login: `demo@village.test` / `Demo!pass1`. Reset links are printed to the
+browser console. Colors, fonts and spacing live only in `src/theme.css`.

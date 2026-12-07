@@ -1,0 +1,93 @@
+import { useState } from 'react'
+import { Link } from 'react-router'
+import { authApi } from '../api/authApi'
+import { signUpRoles, type SignUpRole } from '../api/types'
+import { Alert } from '../components/Alert'
+import { Button } from '../components/Button'
+import { PasswordChecklist } from '../components/PasswordChecklist'
+import { TextField } from '../components/TextField'
+import { fieldErrorsFrom, friendlyError } from '../lib/errors'
+import { useForm } from '../lib/useForm'
+import { confirmError, dateOfBirthError, emailError, newPasswordError, today } from '../lib/validators'
+
+const roleText: Record<SignUpRole, string> = {
+  Parent: 'Raising children and looking for support.',
+  Mentor: 'A community volunteer, like a doula or coach. Our team confirms Mentors.',
+  Specialist: 'A professional who works with young children, like a pediatrician or newborn nurse. Our team checks credentials.',
+}
+
+export function RegisterPage() {
+  const [busy, setBusy] = useState(false)
+  const [formError, setFormError] = useState<string>()
+  const [doneEmail, setDoneEmail] = useState<string>()
+  const form = useForm(
+    { email: '', password: '', confirm: '', dateOfBirth: '', role: '' },
+    (v) => ({
+      email: emailError(v.email),
+      password: newPasswordError(v.password),
+      confirm: confirmError(v.password, v.confirm),
+      dateOfBirth: dateOfBirthError(v.dateOfBirth),
+      role: v.role ? undefined : 'Choose how you’ll take part in The Village.',
+    }),
+  )
+
+  const submit = form.handleSubmit(async (v) => {
+    setBusy(true)
+    setFormError(undefined)
+    try {
+      await authApi.register({ email: v.email.trim(), password: v.password, dateOfBirth: v.dateOfBirth, role: v.role as SignUpRole })
+      setDoneEmail(v.email.trim())
+    } catch (err) {
+      const fields = fieldErrorsFrom(err, ['email', 'password', 'dateOfBirth', 'role'])
+      form.setServerErrors(fields)
+      setFormError(Object.keys(fields).length ? 'Please fix the highlighted fields and try again.' : friendlyError(err))
+    } finally {
+      setBusy(false)
+    }
+  })
+
+  if (doneEmail) {
+    return (
+      <div className="stack">
+        <h1>Check your email</h1>
+        <Alert kind="success">Your account has been created. We’ve sent a verification link to <strong>{doneEmail}</strong>.</Alert>
+        <p>Open the link to verify your email, then log in.</p>
+        <Link to="/login">Go to log in</Link>
+      </div>
+    )
+  }
+
+  const role = form.field('role')
+  return (
+    <>
+      <h1>Create your account</h1>
+      <form onSubmit={submit} noValidate>
+        {formError && <Alert kind="error">{formError}</Alert>}
+        <TextField label="Email" type="email" autoComplete="email" required {...form.field('email')} />
+        <TextField label="Password" type="password" autoComplete="new-password" required {...form.field('password')}>
+          <PasswordChecklist password={form.values.password} />
+        </TextField>
+        <TextField label="Confirm password" type="password" autoComplete="new-password" required {...form.field('confirm')} />
+        <TextField label="Date of birth" type="date" autoComplete="bday" max={today()} required {...form.field('dateOfBirth')} />
+
+        <fieldset aria-describedby={role.error ? 'role-error' : undefined}>
+          <legend>How will you take part?</legend>
+          {signUpRoles.map((r) => (
+            <label key={r} className="choice">
+              <input type="radio" name="role" value={r} checked={role.value === r}
+                aria-invalid={role.error ? true : undefined}
+                onChange={() => role.onChange(r)} onBlur={role.onBlur} />
+              <span><strong>{r}</strong><span className="hint">{roleText[r]}</span></span>
+            </label>
+          ))}
+          {role.error && <p id="role-error" className="field-error">{role.error}</p>}
+        </fieldset>
+
+        <Button busy={busy} busyText="Creating your account…">Create account</Button>
+      </form>
+      <div className="form-footer">
+        <span>Already have an account? <Link to="/login">Log in</Link></span>
+      </div>
+    </>
+  )
+}

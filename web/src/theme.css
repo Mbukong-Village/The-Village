@@ -1,0 +1,44 @@
+/*
+ * The Village App theme: the ONLY place colors, fonts, sizes, spacing and radii are defined.
+ * Components use these variables and never hard-code values, so the design system can
+ * replace this file without touching anything else.
+ */
+:root {
+  /* Colors */
+  --color-bg: #f7f5f2;
+  --color-surface: #ffffff;
+  --color-text: #1f2933;
+  --color-text-muted: #5f6b76;
+  --color-border: #d9d4cc;
+  --color-primary: #2f6f5e;
+  --color-primary-hover: #255a4c;
+  --color-on-primary: #ffffff;
+  --color-danger: #b42318;
+  --color-danger-bg: #fdecea;
+  --color-success: #1e7a46;
+  --color-success-bg: #e8f5ee;
+  --color-focus: #2f6f5e;
+
+  /* Typography */
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-heading: var(--font-body);
+  --font-size-sm: 0.875rem;
+  --font-size-md: 1rem;
+  --font-size-lg: 1.25rem;
+  --font-size-xl: 1.75rem;
+  --font-weight-normal: 400;
+  --font-weight-bold: 600;
+  --line-height: 1.5;
+
+  /* Spacing, shape, elevation */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --shadow-card: 0 1px 3px rgb(0 0 0 / 0.08), 0 4px 16px rgb(0 0 0 / 0.04);
+  --content-width: 28rem;
+}

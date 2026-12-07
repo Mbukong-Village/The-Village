@@ -1,0 +1,177 @@
+import type { AuthApi } from './authApi'
+import { ApiError, type Me, type RegisterRequest, type UpdateProfileRequest } from './types'
+import { MINIMUM_AGE, ageOn, isStrongPassword } from '../lib/rules'
+
+/*
+ * In-browser stand-in for the real API. It follows the same rules and returns the same error
+ * shapes, keeps its data in localStorage (so it survives reloads), and waits briefly to feel real.
+ * New accounts are treated as already verified. Demo login: demo@village.test / Demo!pass1
+ */
+
+interface StubUser {
+  me: Me
+  password: string
+  failedLogins: number
+  lockedUntil: number
+}
+interface StubDb {
+  users: Record<string, StubUser> // keyed by lower-case email
+  sessionEmail: string | null
+  resetTokens: Record<string, string> // token -> email
+}
+
+const KEY = 'village.stub-db'
+const DELAY_MS = import.meta.env.MODE === 'test' ? 0 : 400
+const MAX_FAILED = 5
+const LOCKOUT_MS = 15 * 60 * 1000
+
+const wait = () => new Promise((r) => setTimeout(r, DELAY_MS))
+
+function load(): StubDb {
+  const raw = localStorage.getItem(KEY)
+  if (raw) return JSON.parse(raw) as StubDb
+  const db: StubDb = { users: {}, sessionEmail: null, resetTokens: {} }
+  db.users['demo@village.test'] = {
+    password: 'Demo!pass1',
+    failedLogins: 0,
+    lockedUntil: 0,
+    me: {
+      id: crypto.randomUUID(),
+      email: 'demo@village.test',
+      status: 'active',
+      emailVerified: true,
+      roles: ['Parent'],
+      pendingRoles: [],
+      profileComplete: true,
+      profile: {
+        firstName: 'Dana', lastName: 'Demo', displayName: 'Dana', dateOfBirth: '1990-04-12',
+        phone: null, avatarUrl: null, bio: null, profileCompletedAt: new Date().toISOString(),
+      },
+    },
+  }
+  save(db)
+  return db
+}
+
+const save = (db: StubDb) => localStorage.setItem(KEY, JSON.stringify(db))
+
+const validation = (errors: Record<string, string[]>) =>
+  new ApiError(400, 'One or more validation errors occurred.', undefined, errors)
+
+export const stubAuthApi: AuthApi = {
+  async register(req: RegisterRequest) {
+    await wait()
+    const db = load()
+    const email = req.email.trim().toLowerCase()
+    const errors: Record<string, string[]> = {}
+    if (!isStrongPassword(req.password)) errors.password = ['Password does not meet the rules.']
+    if (!req.dateOfBirth) errors.dateOfBirth = ['A valid date of birth is required.']
+    else if (ageOn(req.dateOfBirth) < MINIMUM_AGE)
+      errors.dateOfBirth = [`Children under ${MINIMUM_AGE} can't register. A parent must add them to their account.`]
+    if (db.users[email]) errors.DuplicateEmail = [`Email '${req.email}' is already taken.`]
+    if (Object.keys(errors).length) throw validation(errors)
+
+    const isParent = req.role === 'Parent'
+    db.users[email] = {
+      password: req.password,
+      failedLogins: 0,
+      lockedUntil: 0,
+      me: {
+        id: crypto.randomUUID(),
+        email,
+        status: 'active',
+        emailVerified: true,
+        roles: isParent ? ['Parent'] : [],
+        pendingRoles: isParent ? [] : [req.role],
+        profileComplete: false,
+        profile: {
+          firstName: null, lastName: null, displayName: null, dateOfBirth: req.dateOfBirth,
+          phone: null, avatarUrl: null, bio: null, profileCompletedAt: null,
+        },
+      },
+    }
+    save(db)
+  },
+
+  async login(email, password) {
+    await wait()
+    const db = load()
+    const user = db.users[email.trim().toLowerCase()]
+    if (user && user.lockedUntil > Date.now())
+      throw new ApiError(401, 'locked_out', 'Account locked. Try again later.')
+    if (!user || user.password !== password) {
+      if (user && ++user.failedLogins >= MAX_FAILED) {
+        user.lockedUntil = Date.now() + LOCKOUT_MS
+        user.failedLogins = 0
+        save(db)
+        throw new ApiError(401, 'locked_out', 'Account locked. Try again later.')
+      }
+      save(db)
+      throw new ApiError(401, 'invalid_credentials', 'Email or password is incorrect.')
+    }
+    user.failedLogins = 0
+    db.sessionEmail = user.me.email
+    save(db)
+  },
+
+  async logout() {
+    await wait()
+    const db = load()
+    db.sessionEmail = null
+    save(db)
+  },
+
+  async getMe() {
+    await wait()
+    const db = load()
+    return db.sessionEmail ? (db.users[db.sessionEmail]?.me ?? null) : null
+  },
+
+  async updateProfile(req: UpdateProfileRequest) {
+    await wait()
+    const db = load()
+    const user = db.sessionEmail ? db.users[db.sessionEmail] : undefined
+    if (!user?.me.profile) throw new ApiError(401, 'unauthorized')
+    const errors: Record<string, string[]> = {}
+    for (const field of ['firstName', 'lastName', 'displayName'] as const)
+      if (!req[field]?.trim()) errors[field] = ['Required.']
+    if (Object.keys(errors).length) throw validation(errors)
+
+    const p = user.me.profile
+    p.firstName = req.firstName.trim()
+    p.lastName = req.lastName.trim()
+    p.displayName = req.displayName.trim()
+    p.phone = req.phone?.trim() || null
+    p.bio = req.bio?.trim() || null
+    p.profileCompletedAt ??= new Date().toISOString()
+    user.me.profileComplete = true
+    save(db)
+    return user.me
+  },
+
+  async forgotPassword(email) {
+    await wait()
+    const db = load()
+    const key = email.trim().toLowerCase()
+    if (db.users[key]) {
+      const token = crypto.randomUUID()
+      db.resetTokens[token] = key
+      save(db)
+      // Same as the API in development: the "email" is written to the log.
+      console.warn(`[DEV EMAIL] Password reset: ${location.origin}/reset-password?email=${encodeURIComponent(key)}&token=${token}`)
+    }
+  },
+
+  async resetPassword(email, token, newPassword) {
+    await wait()
+    const db = load()
+    const key = email.trim().toLowerCase()
+    if (db.resetTokens[token] !== key || !db.users[key])
+      throw new ApiError(400, 'invalid_link', 'This link is invalid or has expired.')
+    if (!isStrongPassword(newPassword)) throw validation({ password: ['Password does not meet the rules.'] })
+    db.users[key].password = newPassword
+    db.users[key].lockedUntil = 0
+    delete db.resetTokens[token]
+    save(db)
+  },
+}
