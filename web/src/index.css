@@ -20,21 +20,6 @@ a:hover { color: var(--color-primary-hover); }
 
 :focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 
-.app-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-4) var(--space-6);
-  background: var(--color-surface);
-  border-bottom: 1px solid var(--color-border);
-}
-.app-header .brand {
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-bold);
-  color: var(--color-text);
-  text-decoration: none;
-}
-
 .app-main { display: flex; justify-content: center; padding: var(--space-8) var(--space-4); }
 
 .card {
@@ -98,3 +83,112 @@ fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: colu
 .form-footer { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-6); font-size: var(--font-size-sm); }
 .stack { display: flex; flex-direction: column; gap: var(--space-4); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Buttons can also be links */
+a.btn { display: inline-block; text-decoration: none; text-align: center; }
+a.btn-primary:hover { color: var(--color-on-primary); }
+.btn-small { padding: var(--space-2) var(--space-4); font-size: var(--font-size-sm); }
+
+/* Site header (all pages) */
+.site-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: var(--page-width);
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-6);
+}
+.wordmark {
+  font-family: var(--font-body);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: var(--letter-spacing-wide);
+  text-transform: uppercase;
+  color: var(--color-text);
+  text-decoration: none;
+}
+.site-nav { display: flex; align-items: center; gap: var(--space-6); font-size: var(--font-size-sm); }
+.site-nav a:not(.btn) { color: var(--color-text); text-decoration: none; }
+.site-nav a:not(.btn):hover { text-decoration: underline; }
+h1 { font-weight: var(--font-weight-heading); }
+
+/* Landing page */
+.landing { max-width: var(--page-width); margin: 0 auto; padding: 0 var(--space-6); }
+.hero {
+  min-height: 62vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: var(--space-8) 0;
+}
+.eyebrow {
+  font-size: var(--font-size-sm);
+  letter-spacing: var(--letter-spacing-wide);
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  margin: 0 0 var(--space-6);
+}
+.rotator { display: grid; width: 100%; }
+.rotator .slide {
+  grid-area: 1 / 1;
+  opacity: 0;
+  transition: opacity var(--duration-fade) ease;
+}
+.rotator .slide.active { opacity: 1; }
+.slide-title {
+  font-family: var(--font-heading);
+  font-weight: var(--font-weight-heading);
+  font-size: var(--font-size-display);
+  line-height: 1.02;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+.slide-line {
+  font-size: var(--font-size-lg);
+  color: var(--color-text-muted);
+  margin: var(--space-6) auto 0;
+  max-width: var(--text-measure);
+}
+.dots { display: flex; gap: var(--space-2); justify-content: center; margin-top: var(--space-8); }
+.dots button {
+  width: var(--indicator-width);
+  height: var(--indicator-height);
+  padding: 0;
+  border: 0;
+  background: var(--color-border);
+  cursor: pointer;
+}
+.dots button[aria-current="true"] { background: var(--color-text); }
+.cta { display: flex; flex-wrap: wrap; gap: var(--space-4); justify-content: center; margin-top: var(--space-8); }
+
+.roles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--column-min), 1fr));
+  gap: var(--space-8);
+  padding: var(--space-8) 0;
+  border-top: 1px solid var(--color-border);
+}
+.roles article { padding-right: var(--space-4); }
+.roles .number { font-family: var(--font-heading); font-size: var(--font-size-lg); color: var(--color-text-muted); }
+.roles h2 { font-size: var(--font-size-xl); font-weight: var(--font-weight-heading); margin: var(--space-2) 0; }
+.roles p { color: var(--color-text-muted); margin: 0; }
+.site-footer {
+  max-width: var(--page-width);
+  margin: 0 auto;
+  padding: var(--space-6);
+  border-top: 1px solid var(--color-border);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+/* Gentle entrance, skipped for people who ask for less motion */
+.enter { animation: enter var(--duration-enter) ease both; }
+.enter-2 { animation-delay: var(--enter-stagger); }
+.enter-3 { animation-delay: calc(var(--enter-stagger) * 2); }
+@keyframes enter { from { opacity: 0; transform: translateY(var(--enter-offset)); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .enter { animation: none; }
+  .rotator .slide { transition: none; }
+}
