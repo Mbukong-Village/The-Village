@@ -43,7 +43,7 @@ export function ProfileSetupPage() {
         firstName: v.firstName.trim(), lastName: v.lastName.trim(), displayName: v.displayName.trim(),
         phone: v.phone.trim() || undefined, bio: v.bio.trim() || undefined,
       }))
-      navigate('/', { replace: true })
+      navigate('/home', { replace: true })
     } catch (err) {
       form.setServerErrors(fieldErrorsFrom(err, ['firstName', 'lastName', 'displayName', 'phone', 'bio']))
       setFormError(friendlyError(err))
