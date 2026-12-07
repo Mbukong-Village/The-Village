@@ -33,6 +33,9 @@
   --font-size-md: 1rem;
   --font-size-lg: 1.25rem;
   --font-size-xl: 2.5rem;
+  --font-size-display: clamp(3rem, 8vw, 6rem);   /* landing headline */
+  --font-weight-heading: 500;
+  --letter-spacing-wide: 0.22em;                 /* wordmark and small labels */
   --font-weight-normal: 400;
   --font-weight-bold: 600;
   --line-height: 1.6;
@@ -48,4 +51,15 @@
   --radius-md: 6px;
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 16px 40px rgb(0 0 0 / 0.06);
   --content-width: 30rem;
+  --page-width: 72rem;
+  --text-measure: 34rem;          /* comfortable line length for the hero line */
+  --column-min: 14rem;            /* narrowest column in the roles band */
+  --indicator-width: 2.25rem;     /* headline indicator bars */
+  --indicator-height: 2px;
+
+  /* Motion */
+  --duration-fade: 900ms;
+  --duration-enter: 1100ms;
+  --enter-stagger: 150ms;
+  --enter-offset: 12px;
 }

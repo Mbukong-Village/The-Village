@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { authApi } from '../api/authApi'
 import { ApiError } from '../api/types'
@@ -15,7 +15,7 @@ describe('Verify Email page', () => {
     expect(verify).toHaveBeenCalledTimes(1)
     expect(verify).toHaveBeenCalledWith('u-1', 't-1')
 
-    await user.click(screen.getByRole('link', { name: 'Log in' }))
+    await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Log in' }))
     expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument()
   })
 

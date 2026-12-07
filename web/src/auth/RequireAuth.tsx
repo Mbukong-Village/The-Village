@@ -14,15 +14,15 @@ export function RequireAuth() {
   return <Outlet />
 }
 
-// Pages for signed-out users (login, register, …) send signed-in users on: back to the page
-// that sent them to /login, or home.
+// Pages for signed-out users (landing, login, register, …) send signed-in users on: back to
+// the page that sent them to /login, or /home.
 export function RedirectIfSignedIn() {
   const { user } = useAuth()
   const location = useLocation()
   if (user === undefined) return <p className="muted" role="status">Loading…</p>
   if (user) {
     const from = (location.state as { from?: string } | null)?.from
-    return <Navigate to={from && from !== '/login' ? from : '/'} replace />
+    return <Navigate to={from && from !== '/login' ? from : '/home'} replace />
   }
   return <Outlet />
 }

@@ -10,12 +10,12 @@ async function logIn(user: ReturnType<typeof renderApp>['user'], email: string, 
 
 describe('signing in and out', () => {
   it('sends signed-out visitors to the login page', async () => {
-    renderApp('/')
+    renderApp('/home')
     expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument()
   })
 
   it('logs in and shows the user’s name on Home', async () => {
-    const { user } = renderApp('/')
+    const { user } = renderApp('/login')
     await logIn(user, DEMO.email, DEMO.password)
     expect(await screen.findByRole('heading', { name: `Welcome, ${DEMO.displayName}!` })).toBeInTheDocument()
   })
@@ -34,7 +34,7 @@ describe('signing in and out', () => {
   })
 
   it('logs out back to the login page', async () => {
-    const { user } = renderApp('/')
+    const { user } = renderApp('/login')
     await logIn(user, DEMO.email, DEMO.password)
     await user.click(await screen.findByRole('button', { name: 'Log out' }))
     expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument()
