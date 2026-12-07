@@ -1,0 +1,30 @@
+version: 2
+
+# Weekly update checks. Minor and patch updates are grouped into one pull request per ecosystem;
+# major updates get their own pull requests so they can be reviewed separately.
+updates:
+  - package-ecosystem: nuget
+    directories:
+      - /api/Api
+      - /api/Api.Tests
+    schedule:
+      interval: weekly
+    groups:
+      api-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    groups:
+      web-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        update-types: [minor, patch]
