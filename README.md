@@ -40,9 +40,16 @@ docker exec -it village-db psql -U village -d village                          #
 cd api
 dotnet run --project Api                 # http://localhost:5190, health check at /health
 dotnet build Api.slnx
-dotnet test Api.slnx                     # all tests
-dotnet test Api.slnx --filter "FullyQualifiedName~HealthEndpointTests"   # one test class
+dotnet test Api.slnx                     # all tests (needs Docker running: each run starts a throwaway Postgres)
+dotnet test Api.slnx --filter "FullyQualifiedName~AuthorizationTests"    # one test class
 ```
+
+The API needs the database at startup (it syncs Admins from `Admin:Emails`). To make yourself Admin locally,
+register and verify, then restart with `Admin__Emails__0=you@example.com`. Verification and reset links are
+written to the API log as `[DEV EMAIL]` lines until email sending is wired up.
+
+API endpoints live under `/api/v1` (see `SPEC.md`): `/auth/*` (register, verify-email, login, refresh, logout,
+forgot-password, reset-password), `/users/me`, and Admin-only `/users` and `/users/{id}/roles`.
 
 ## Web
 

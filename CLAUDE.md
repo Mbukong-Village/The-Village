@@ -13,7 +13,7 @@ The .NET SDK lives in `/usr/local/share/dotnet`; if `dotnet` is not found, prefi
 API (run from `api/`):
 - `dotnet run --project Api`: serves http://localhost:5190 (port set in `Api/Properties/launchSettings.json`)
 - `dotnet build Api.slnx` / `dotnet test Api.slnx`
-- Single test: `dotnet test Api.slnx --filter "FullyQualifiedName~HealthEndpointTests"`
+- Single test class: `dotnet test Api.slnx --filter "FullyQualifiedName~AuthorizationTests"` (tests need Docker/Colima running)
 
 Database (local Postgres 18 in Docker via Colima; connection string in `Api/appsettings.Development.json`):
 - `colima start`, then `docker compose up -d --wait` from the repo root (container `village-db`)
@@ -25,9 +25,12 @@ Web (run from `web/`):
 ## Architecture
 
 - `api/`: .NET 11, solution in the new `.slnx` format.
-  - `Api/` is a minimal-API app (top-level statements in `Program.cs`, no controllers). Only `/health` exists, via `AddHealthChecks`/`MapHealthChecks`.
+  - `Api/` is a minimal-API app (top-level statements in `Program.cs`, no controllers). Endpoints are grouped in `Endpoints/*.cs` as `Map…Endpoints()` extension methods under `/api/v1`, plus `/health`.
+  - `Api/Auth/`: `AddVillageAuth()` wires ASP.NET Core Identity via `AddIdentityApiEndpoints` (cookie scheme for web via `?useCookies=true`, opaque bearer/refresh tokens for mobile; the default scheme accepts both), password/lockout rules, CORS from `Cors:AllowedOrigins`, per-IP rate-limit policies (`RateLimitSettings` names, applied with `RequireRateLimiting`), and authorization policies in `Policies` (`AdminOnly`, `ParentOnly`). Login, refresh and logout are hand-written (not `MapIdentityApi`) because registration needs date of birth and role.
+  - Admin is never granted through the API: `AdminRoster` syncs the Admin role to the `Admin:Emails` config list on startup (so the app needs the DB to start) and on email verification. `PUT /users/{id}/roles` replaces every role except Admin.
+  - Emails go through `IEmailSender<User>`; `LogEmailSender` logs the links (dev stand-in for Azure Communication Services).
   - `Api/Data/`: EF Core + Npgsql. `AppDbContext` extends `IdentityDbContext` with Guid keys and remaps Identity's tables to SPEC.md names (`users`, `roles`, `user_roles`, ...); everything is snake_case via `UseSnakeCaseNamingConvention()`, so check generated names for digits (e.g. `KeptAfter10At` needed an explicit `HasColumnName`). Identity's `access_failed_count`/`lockout_end` replace SPEC's `failed_logins`/`locked_until`; set both `email_confirmed` and `email_verified_at` on verification. Enums are stored as strings.
-  - `Api.Tests/` is xUnit with integration tests through `WebApplicationFactory<Program>` (Microsoft.AspNetCore.Mvc.Testing), which boots the real app in memory.
+  - `Api.Tests/` is xUnit integration tests. `Infrastructure/ApiFactory` (a `WebApplicationFactory<Program>`, shared via the `[Collection("api")]` fixture) starts one Testcontainers Postgres per run, applies migrations, sets config with `UseSetting` (Admin email, CORS origin, high rate limits), and swaps in `CapturedEmails` so tests can follow verify/reset links. Use `factory.CreateApiClient()` (HTTPS base address, needed for the Secure cookie) and the `TestApi` helpers (`CreateUserAsync`, `CookieClientAsync`, `BearerClientAsync`); use unique emails (`TestApi.NewEmail()`) since tests share one database. Tests that need different settings use `factory.WithWebHostBuilder(...)`.
 - `web/`: React 19 + TypeScript 7 + Vite 8. `src/App.tsx` is a placeholder.
 - Config: one root `.env.example`. API settings use ASP.NET's `Section__Key` env var form (e.g. `ConnectionStrings__Default`, `Jwt__SigningKey`). Only `VITE_*` vars reach the browser. Nothing loads a root `.env` yet: .NET doesn't read `.env` files natively, and Vite looks in `web/`, so wiring that up is part of the first feature that needs config.
 - Planned infra (Sprint 0 in `mvp.md`, not built yet): Azure, Terraform, API gateway, GitHub CI/CD.
