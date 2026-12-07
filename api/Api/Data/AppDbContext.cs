@@ -14,6 +14,26 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<ChildProfile> ChildProfiles => Set<ChildProfile>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<OneTimeToken> OneTimeTokens => Set<OneTimeToken>();
+    public DbSet<RoleRequest> RoleRequests => Set<RoleRequest>();
+
+    // Fixed IDs and stamps so the seed data is identical in every migration.
+    private static readonly Role[] SeedRoles =
+    [
+        SeedRole("0b6f1a7e-1c1e-4d2a-9a01-000000000001", Role.Parent, "Parent; can manage child profiles"),
+        SeedRole("0b6f1a7e-1c1e-4d2a-9a01-000000000002", Role.Mentor, "Community volunteer; needs Admin approval"),
+        SeedRole("0b6f1a7e-1c1e-4d2a-9a01-000000000003", Role.Specialist, "Works with children under 10; needs Admin approval"),
+        SeedRole("0b6f1a7e-1c1e-4d2a-9a01-000000000004", Role.Moderator, "Can view and suspend users"),
+        SeedRole("0b6f1a7e-1c1e-4d2a-9a01-000000000005", Role.Admin, "Full access, including approving roles"),
+    ];
+
+    private static Role SeedRole(string id, string name, string description) => new()
+    {
+        Id = Guid.Parse(id),
+        Name = name,
+        NormalizedName = name.ToUpperInvariant(),
+        ConcurrencyStamp = id,
+        Description = description,
+    };
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -30,6 +50,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         {
             e.ToTable("roles");
             e.HasIndex(r => r.NormalizedName).HasDatabaseName("ix_roles_normalized_name");
+            e.HasData(SeedRoles);
         });
         b.Entity<UserRole>(e =>
         {
@@ -67,6 +88,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         {
             e.HasIndex(t => t.TokenHash).IsUnique();
             e.HasOne(t => t.User).WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<RoleRequest>(e =>
+        {
+            e.Property(r => r.Status).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(r => r.Status);
+            e.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(r => r.Role).WithMany().HasForeignKey(r => r.RoleId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<OneTimeToken>(e =>

@@ -13,6 +13,7 @@ public class Profile
     public string? AvatarUrl { get; set; }
     public string? Bio { get; set; }
     public DateTimeOffset? ProfileCompletedAt { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 
     public User User { get; set; } = null!;

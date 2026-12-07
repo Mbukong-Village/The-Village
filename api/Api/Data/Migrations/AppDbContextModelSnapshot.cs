@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261206234723_InitialCreate";
+    public override string LastMigrationId => "20261206235925_RolesAndRoleRequests";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -142,6 +142,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text")
                     .HasColumnName("bio");
 
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
                 b.Property<DateOnly>("DateOfBirth")
                     .HasColumnType("date")
                     .HasColumnName("date_of_birth");
@@ -255,6 +259,96 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_roles_normalized_name");
 
                 b.ToTable("roles");
+
+                b.HasData(
+                    new
+                    {
+                        Id = new Guid("0b6f1a7e-1c1e-4d2a-9a01-000000000001"),
+                        ConcurrencyStamp = "0b6f1a7e-1c1e-4d2a-9a01-000000000001",
+                        Description = "Parent; can manage child profiles",
+                        Name = "Parent",
+                        NormalizedName = "PARENT"
+                    },
+                    new
+                    {
+                        Id = new Guid("0b6f1a7e-1c1e-4d2a-9a01-000000000002"),
+                        ConcurrencyStamp = "0b6f1a7e-1c1e-4d2a-9a01-000000000002",
+                        Description = "Community volunteer; needs Admin approval",
+                        Name = "Mentor",
+                        NormalizedName = "MENTOR"
+                    },
+                    new
+                    {
+                        Id = new Guid("0b6f1a7e-1c1e-4d2a-9a01-000000000003"),
+                        ConcurrencyStamp = "0b6f1a7e-1c1e-4d2a-9a01-000000000003",
+                        Description = "Works with children under 10; needs Admin approval",
+                        Name = "Specialist",
+                        NormalizedName = "SPECIALIST"
+                    },
+                    new
+                    {
+                        Id = new Guid("0b6f1a7e-1c1e-4d2a-9a01-000000000004"),
+                        ConcurrencyStamp = "0b6f1a7e-1c1e-4d2a-9a01-000000000004",
+                        Description = "Can view and suspend users",
+                        Name = "Moderator",
+                        NormalizedName = "MODERATOR"
+                    },
+                    new
+                    {
+                        Id = new Guid("0b6f1a7e-1c1e-4d2a-9a01-000000000005"),
+                        ConcurrencyStamp = "0b6f1a7e-1c1e-4d2a-9a01-000000000005",
+                        Description = "Full access, including approving roles",
+                        Name = "Admin",
+                        NormalizedName = "ADMIN"
+                    });
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.RoleRequest", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<DateTimeOffset?>("ReviewedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("reviewed_at");
+
+                b.Property<Guid?>("ReviewedBy")
+                    .HasColumnType("uuid")
+                    .HasColumnName("reviewed_by");
+
+                b.Property<Guid>("RoleId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("role_id");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("status");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_role_requests");
+
+                b.HasIndex("RoleId")
+                    .HasDatabaseName("ix_role_requests_role_id");
+
+                b.HasIndex("Status")
+                    .HasDatabaseName("ix_role_requests_status");
+
+                b.HasIndex("UserId")
+                    .HasDatabaseName("ix_role_requests_user_id");
+
+                b.ToTable("role_requests");
             });
 
         modelBuilder.Entity("Api.Data.Entities.User", b =>
@@ -543,6 +637,27 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_refresh_tokens_users_user_id");
+
+                b.Navigation("User");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.RoleRequest", b =>
+            {
+                b.HasOne("Api.Data.Entities.Role", "Role")
+                    .WithMany()
+                    .HasForeignKey("RoleId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_role_requests_roles_role_id");
+
+                b.HasOne("Api.Data.Entities.User", "User")
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_role_requests_users_user_id");
+
+                b.Navigation("Role");
 
                 b.Navigation("User");
             });
