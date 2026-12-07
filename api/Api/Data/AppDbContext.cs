@@ -11,7 +11,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         IdentityUserLogin<Guid>, IdentityRoleClaim<Guid>, IdentityUserToken<Guid>>(options)
 {
     public DbSet<Profile> Profiles => Set<Profile>();
-    public DbSet<ChildProfile> ChildProfiles => Set<ChildProfile>();
+    public DbSet<Family> Families => Set<Family>();
+    public DbSet<Child> Children => Set<Child>();
+    public DbSet<JourneyStage> JourneyStages => Set<JourneyStage>();
+    public DbSet<JourneyMilestone> JourneyMilestones => Set<JourneyMilestone>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<RoleRequest> RoleRequests => Set<RoleRequest>();
 
@@ -73,14 +76,37 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(p => p.Phone).HasMaxLength(32);
         });
 
-        b.Entity<ChildProfile>(e =>
+        b.Entity<Family>(e =>
         {
-            e.HasOne(c => c.Parent).WithMany(u => u.Children)
-                .HasForeignKey(c => c.ParentUserId).OnDelete(DeleteBehavior.Cascade);
-            e.Property(c => c.FirstName).HasMaxLength(100);
-            e.Property(c => c.LastName).HasMaxLength(100);
-            e.Property(c => c.DisplayName).HasMaxLength(100);
-            e.Property(c => c.KeptAfter10At).HasColumnName("kept_after_10_at");
+            e.HasIndex(f => f.OwnerUserId).IsUnique();
+            e.HasOne(f => f.Owner).WithOne()
+                .HasForeignKey<Family>(f => f.OwnerUserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<Child>(e =>
+        {
+            e.ToTable("children", t => t.HasCheckConstraint("ck_children_birth_month", "birth_month BETWEEN 1 AND 12"));
+            e.HasOne(c => c.Family).WithMany(f => f.Children)
+                .HasForeignKey(c => c.FamilyId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(c => c.Nickname).HasMaxLength(50);
+        });
+
+        b.Entity<JourneyStage>(e =>
+        {
+            e.Property(s => s.Name).HasMaxLength(50);
+            e.Property(s => s.Id).ValueGeneratedNever(); // IDs are fixed in JourneySeed
+            e.Property(s => s.Summary).HasMaxLength(500);
+            e.HasData(JourneySeed.Stages);
+        });
+
+        b.Entity<JourneyMilestone>(e =>
+        {
+            e.HasOne(m => m.Stage).WithMany(s => s.Milestones)
+                .HasForeignKey(m => m.StageId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(m => m.Id).ValueGeneratedNever();
+            e.Property(m => m.Title).HasMaxLength(100);
+            e.Property(m => m.Description).HasMaxLength(500);
+            e.HasData(JourneySeed.Milestones);
         });
 
         b.Entity<RefreshToken>(e =>

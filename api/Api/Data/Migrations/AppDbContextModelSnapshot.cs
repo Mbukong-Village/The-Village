@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207012741_RemoveOneTimeTokens";
+    public override string LastMigrationId => "20261207033757_FamiliesChildrenJourney";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -27,62 +27,342 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-        modelBuilder.Entity("Api.Data.Entities.ChildProfile", b =>
+        modelBuilder.Entity("Api.Data.Entities.Child", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uuid")
                     .HasColumnName("id");
 
-                b.Property<string>("AvatarUrl")
-                    .HasColumnType("text")
-                    .HasColumnName("avatar_url");
+                b.Property<int>("BirthMonth")
+                    .HasColumnType("integer")
+                    .HasColumnName("birth_month");
+
+                b.Property<int>("BirthYear")
+                    .HasColumnType("integer")
+                    .HasColumnName("birth_year");
 
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_at");
 
-                b.Property<DateOnly>("DateOfBirth")
-                    .HasColumnType("date")
-                    .HasColumnName("date_of_birth");
-
-                b.Property<string>("DisplayName")
-                    .IsRequired()
-                    .HasMaxLength(100)
-                    .HasColumnType("character varying(100)")
-                    .HasColumnName("display_name");
-
-                b.Property<string>("FirstName")
-                    .IsRequired()
-                    .HasMaxLength(100)
-                    .HasColumnType("character varying(100)")
-                    .HasColumnName("first_name");
-
-                b.Property<DateTimeOffset?>("KeptAfter10At")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("kept_after_10_at");
-
-                b.Property<string>("LastName")
-                    .IsRequired()
-                    .HasMaxLength(100)
-                    .HasColumnType("character varying(100)")
-                    .HasColumnName("last_name");
-
-                b.Property<Guid>("ParentUserId")
+                b.Property<Guid>("FamilyId")
                     .HasColumnType("uuid")
-                    .HasColumnName("parent_user_id");
+                    .HasColumnName("family_id");
 
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("updated_at");
+                b.Property<bool>("IsExpecting")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_expecting");
+
+                b.Property<string>("Nickname")
+                    .IsRequired()
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)")
+                    .HasColumnName("nickname");
 
                 b.HasKey("Id")
-                    .HasName("pk_child_profiles");
+                    .HasName("pk_children");
 
-                b.HasIndex("ParentUserId")
-                    .HasDatabaseName("ix_child_profiles_parent_user_id");
+                b.HasIndex("FamilyId")
+                    .HasDatabaseName("ix_children_family_id");
 
-                b.ToTable("child_profiles");
+                b.ToTable("children", t =>
+                    {
+                        t.HasCheckConstraint("ck_children_birth_month", "birth_month BETWEEN 1 AND 12");
+                    });
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.Family", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<Guid>("OwnerUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("owner_user_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_families");
+
+                b.HasIndex("OwnerUserId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_families_owner_user_id");
+
+                b.ToTable("families");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.JourneyMilestone", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("integer")
+                    .HasColumnName("id");
+
+                b.Property<string>("Description")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("description");
+
+                b.Property<int>("StageId")
+                    .HasColumnType("integer")
+                    .HasColumnName("stage_id");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("title");
+
+                b.HasKey("Id")
+                    .HasName("pk_journey_milestones");
+
+                b.HasIndex("StageId")
+                    .HasDatabaseName("ix_journey_milestones_stage_id");
+
+                b.ToTable("journey_milestones");
+
+                b.HasData(
+                    new
+                    {
+                        Id = 11,
+                        Description = "[PLACEHOLDER] Short description of milestone 1 for the Expecting stage.",
+                        StageId = 1,
+                        Title = "[PLACEHOLDER] Expecting milestone 1"
+                    },
+                    new
+                    {
+                        Id = 12,
+                        Description = "[PLACEHOLDER] Short description of milestone 2 for the Expecting stage.",
+                        StageId = 1,
+                        Title = "[PLACEHOLDER] Expecting milestone 2"
+                    },
+                    new
+                    {
+                        Id = 13,
+                        Description = "[PLACEHOLDER] Short description of milestone 3 for the Expecting stage.",
+                        StageId = 1,
+                        Title = "[PLACEHOLDER] Expecting milestone 3"
+                    },
+                    new
+                    {
+                        Id = 21,
+                        Description = "[PLACEHOLDER] Short description of milestone 1 for the 0–11 months stage.",
+                        StageId = 2,
+                        Title = "[PLACEHOLDER] 0–11 months milestone 1"
+                    },
+                    new
+                    {
+                        Id = 22,
+                        Description = "[PLACEHOLDER] Short description of milestone 2 for the 0–11 months stage.",
+                        StageId = 2,
+                        Title = "[PLACEHOLDER] 0–11 months milestone 2"
+                    },
+                    new
+                    {
+                        Id = 23,
+                        Description = "[PLACEHOLDER] Short description of milestone 3 for the 0–11 months stage.",
+                        StageId = 2,
+                        Title = "[PLACEHOLDER] 0–11 months milestone 3"
+                    },
+                    new
+                    {
+                        Id = 31,
+                        Description = "[PLACEHOLDER] Short description of milestone 1 for the 12–35 months stage.",
+                        StageId = 3,
+                        Title = "[PLACEHOLDER] 12–35 months milestone 1"
+                    },
+                    new
+                    {
+                        Id = 32,
+                        Description = "[PLACEHOLDER] Short description of milestone 2 for the 12–35 months stage.",
+                        StageId = 3,
+                        Title = "[PLACEHOLDER] 12–35 months milestone 2"
+                    },
+                    new
+                    {
+                        Id = 33,
+                        Description = "[PLACEHOLDER] Short description of milestone 3 for the 12–35 months stage.",
+                        StageId = 3,
+                        Title = "[PLACEHOLDER] 12–35 months milestone 3"
+                    },
+                    new
+                    {
+                        Id = 41,
+                        Description = "[PLACEHOLDER] Short description of milestone 1 for the 3–5 years stage.",
+                        StageId = 4,
+                        Title = "[PLACEHOLDER] 3–5 years milestone 1"
+                    },
+                    new
+                    {
+                        Id = 42,
+                        Description = "[PLACEHOLDER] Short description of milestone 2 for the 3–5 years stage.",
+                        StageId = 4,
+                        Title = "[PLACEHOLDER] 3–5 years milestone 2"
+                    },
+                    new
+                    {
+                        Id = 43,
+                        Description = "[PLACEHOLDER] Short description of milestone 3 for the 3–5 years stage.",
+                        StageId = 4,
+                        Title = "[PLACEHOLDER] 3–5 years milestone 3"
+                    },
+                    new
+                    {
+                        Id = 51,
+                        Description = "[PLACEHOLDER] Short description of milestone 1 for the 6–8 years stage.",
+                        StageId = 5,
+                        Title = "[PLACEHOLDER] 6–8 years milestone 1"
+                    },
+                    new
+                    {
+                        Id = 52,
+                        Description = "[PLACEHOLDER] Short description of milestone 2 for the 6–8 years stage.",
+                        StageId = 5,
+                        Title = "[PLACEHOLDER] 6–8 years milestone 2"
+                    },
+                    new
+                    {
+                        Id = 53,
+                        Description = "[PLACEHOLDER] Short description of milestone 3 for the 6–8 years stage.",
+                        StageId = 5,
+                        Title = "[PLACEHOLDER] 6–8 years milestone 3"
+                    },
+                    new
+                    {
+                        Id = 61,
+                        Description = "[PLACEHOLDER] Short description of milestone 1 for the 9–12 years stage.",
+                        StageId = 6,
+                        Title = "[PLACEHOLDER] 9–12 years milestone 1"
+                    },
+                    new
+                    {
+                        Id = 62,
+                        Description = "[PLACEHOLDER] Short description of milestone 2 for the 9–12 years stage.",
+                        StageId = 6,
+                        Title = "[PLACEHOLDER] 9–12 years milestone 2"
+                    },
+                    new
+                    {
+                        Id = 63,
+                        Description = "[PLACEHOLDER] Short description of milestone 3 for the 9–12 years stage.",
+                        StageId = 6,
+                        Title = "[PLACEHOLDER] 9–12 years milestone 3"
+                    },
+                    new
+                    {
+                        Id = 71,
+                        Description = "[PLACEHOLDER] Short description of milestone 1 for the 13–17 years stage.",
+                        StageId = 7,
+                        Title = "[PLACEHOLDER] 13–17 years milestone 1"
+                    },
+                    new
+                    {
+                        Id = 72,
+                        Description = "[PLACEHOLDER] Short description of milestone 2 for the 13–17 years stage.",
+                        StageId = 7,
+                        Title = "[PLACEHOLDER] 13–17 years milestone 2"
+                    },
+                    new
+                    {
+                        Id = 73,
+                        Description = "[PLACEHOLDER] Short description of milestone 3 for the 13–17 years stage.",
+                        StageId = 7,
+                        Title = "[PLACEHOLDER] 13–17 years milestone 3"
+                    });
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.JourneyStage", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("integer")
+                    .HasColumnName("id");
+
+                b.Property<int?>("MaxAgeMonths")
+                    .HasColumnType("integer")
+                    .HasColumnName("max_age_months");
+
+                b.Property<int?>("MinAgeMonths")
+                    .HasColumnType("integer")
+                    .HasColumnName("min_age_months");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)")
+                    .HasColumnName("name");
+
+                b.Property<string>("Summary")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("summary");
+
+                b.HasKey("Id")
+                    .HasName("pk_journey_stages");
+
+                b.ToTable("journey_stages");
+
+                b.HasData(
+                    new
+                    {
+                        Id = 1,
+                        Name = "Expecting",
+                        Summary = "[PLACEHOLDER] Summary of the Expecting stage."
+                    },
+                    new
+                    {
+                        Id = 2,
+                        MaxAgeMonths = 11,
+                        MinAgeMonths = 0,
+                        Name = "0–11 months",
+                        Summary = "[PLACEHOLDER] Summary of the 0–11 months stage."
+                    },
+                    new
+                    {
+                        Id = 3,
+                        MaxAgeMonths = 35,
+                        MinAgeMonths = 12,
+                        Name = "12–35 months",
+                        Summary = "[PLACEHOLDER] Summary of the 12–35 months stage."
+                    },
+                    new
+                    {
+                        Id = 4,
+                        MaxAgeMonths = 71,
+                        MinAgeMonths = 36,
+                        Name = "3–5 years",
+                        Summary = "[PLACEHOLDER] Summary of the 3–5 years stage."
+                    },
+                    new
+                    {
+                        Id = 5,
+                        MaxAgeMonths = 107,
+                        MinAgeMonths = 72,
+                        Name = "6–8 years",
+                        Summary = "[PLACEHOLDER] Summary of the 6–8 years stage."
+                    },
+                    new
+                    {
+                        Id = 6,
+                        MaxAgeMonths = 155,
+                        MinAgeMonths = 108,
+                        Name = "9–12 years",
+                        Summary = "[PLACEHOLDER] Summary of the 9–12 years stage."
+                    },
+                    new
+                    {
+                        Id = 7,
+                        MaxAgeMonths = 215,
+                        MinAgeMonths = 156,
+                        Name = "13–17 years",
+                        Summary = "[PLACEHOLDER] Summary of the 13–17 years stage."
+                    });
             });
 
         modelBuilder.Entity("Api.Data.Entities.Profile", b =>
@@ -550,16 +830,40 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("user_tokens");
             });
 
-        modelBuilder.Entity("Api.Data.Entities.ChildProfile", b =>
+        modelBuilder.Entity("Api.Data.Entities.Child", b =>
             {
-                b.HasOne("Api.Data.Entities.User", "Parent")
+                b.HasOne("Api.Data.Entities.Family", "Family")
                     .WithMany("Children")
-                    .HasForeignKey("ParentUserId")
+                    .HasForeignKey("FamilyId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
-                    .HasConstraintName("fk_child_profiles_users_parent_user_id");
+                    .HasConstraintName("fk_children_families_family_id");
 
-                b.Navigation("Parent");
+                b.Navigation("Family");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.Family", b =>
+            {
+                b.HasOne("Api.Data.Entities.User", "Owner")
+                    .WithOne()
+                    .HasForeignKey("Api.Data.Entities.Family", "OwnerUserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_families_users_owner_user_id");
+
+                b.Navigation("Owner");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.JourneyMilestone", b =>
+            {
+                b.HasOne("Api.Data.Entities.JourneyStage", "Stage")
+                    .WithMany("Milestones")
+                    .HasForeignKey("StageId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_journey_milestones_journey_stages_stage_id");
+
+                b.Navigation("Stage");
             });
 
         modelBuilder.Entity("Api.Data.Entities.Profile", b =>
@@ -668,6 +972,16 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("fk_user_tokens_users_user_id");
             });
 
+        modelBuilder.Entity("Api.Data.Entities.Family", b =>
+            {
+                b.Navigation("Children");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.JourneyStage", b =>
+            {
+                b.Navigation("Milestones");
+            });
+
         modelBuilder.Entity("Api.Data.Entities.Role", b =>
             {
                 b.Navigation("UserRoles");
@@ -675,8 +989,6 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Api.Data.Entities.User", b =>
             {
-                b.Navigation("Children");
-
                 b.Navigation("Profile");
 
                 b.Navigation("UserRoles");
