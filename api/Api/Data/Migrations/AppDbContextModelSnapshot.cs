@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261208222450_Communities";
+    public override string LastMigrationId => "20261208231016_CommunityAgeRanges";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -181,6 +181,29 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_communities_kind_sort_order");
 
                 b.ToTable("communities");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.CommunityAgeRange", b =>
+            {
+                b.Property<Guid>("CommunityId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("community_id");
+
+                b.Property<string>("AgeRangeCode")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("age_range_code");
+
+                b.HasKey("CommunityId", "AgeRangeCode")
+                    .HasName("pk_community_age_ranges");
+
+                b.HasIndex("AgeRangeCode")
+                    .HasDatabaseName("ix_community_age_ranges_age_range_code");
+
+                b.ToTable("community_age_ranges", t =>
+                    {
+                        t.HasCheckConstraint("ck_community_age_ranges_age_range_code", "age_range_code IN ('expecting', '0-11m', '12-35m', '3-5y', '6-8y', '9-12y', '13-17y')");
+                    });
             });
 
         modelBuilder.Entity("Api.Data.Entities.CommunityMembership", b =>
@@ -1057,6 +1080,16 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("fk_communities_users_created_by_user_id");
             });
 
+        modelBuilder.Entity("Api.Data.Entities.CommunityAgeRange", b =>
+            {
+                b.HasOne("Api.Data.Entities.Community", null)
+                    .WithMany("AgeRanges")
+                    .HasForeignKey("CommunityId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_community_age_ranges_communities_community_id");
+            });
+
         modelBuilder.Entity("Api.Data.Entities.CommunityMembership", b =>
             {
                 b.HasOne("Api.Data.Entities.Community", "Community")
@@ -1204,6 +1237,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_user_tokens_users_user_id");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.Community", b =>
+            {
+                b.Navigation("AgeRanges");
             });
 
         modelBuilder.Entity("Api.Data.Entities.Family", b =>

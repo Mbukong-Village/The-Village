@@ -22,9 +22,22 @@ public class Community
 
     // False for Monthly communities the current Cohorts:HighestMonth setting doesn't use.
     public bool IsActive { get; set; } = true;
+    // Archived communities stay visible so members can rejoin. ArchivedAt is the one source of truth;
+    // IsArchived is worked out from it (not stored), so the two can never disagree.
     public DateTimeOffset? ArchivedAt { get; set; }
+    public bool IsArchived => ArchivedAt is not null;
     public Guid? CreatedByUserId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
+
+    public List<CommunityAgeRange> AgeRanges { get; set; } = [];
+}
+
+// Tags a community with an age range it suits (one row per pair), e.g. "Potty Training" with 12-35m
+// and 3-5y. AgeRangeCode is a key from AgeCalculationEngine.AgeRanges; a check constraint enforces it.
+public class CommunityAgeRange
+{
+    public Guid CommunityId { get; set; }
+    public string AgeRangeCode { get; set; } = "";
 }
 
 // One row per parent and community (unique). A membership is current while LeftAt is null.

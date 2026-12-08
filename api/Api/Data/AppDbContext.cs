@@ -1,4 +1,5 @@
 using Api.Data.Entities;
+using Api.Journey;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -17,6 +18,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<JourneyMilestone> JourneyMilestones => Set<JourneyMilestone>();
     public DbSet<Community> Communities => Set<Community>();
     public DbSet<CommunityMembership> CommunityMemberships => Set<CommunityMembership>();
+    public DbSet<CommunityAgeRange> CommunityAgeRanges => Set<CommunityAgeRange>();
     public DbSet<CohortMoveEvent> CohortMoveEvents => Set<CohortMoveEvent>();
     public DbSet<ScheduledJobRun> ScheduledJobRuns => Set<ScheduledJobRun>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
@@ -122,6 +124,18 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(c => c.Description).HasMaxLength(500);
             e.HasIndex(c => new { c.Kind, c.SortOrder });
             e.HasOne<User>().WithMany().HasForeignKey(c => c.CreatedByUserId).OnDelete(DeleteBehavior.SetNull);
+            e.Ignore(c => c.IsArchived);
+            e.HasMany(c => c.AgeRanges).WithOne().HasForeignKey(r => r.CommunityId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<CommunityAgeRange>(e =>
+        {
+            e.HasKey(r => new { r.CommunityId, r.AgeRangeCode });
+            e.Property(r => r.AgeRangeCode).HasMaxLength(20);
+            // "Which communities suit 3-5y?" looks rows up by code.
+            e.HasIndex(r => r.AgeRangeCode);
+            var codes = string.Join(", ", AgeCalculationEngine.AgeRanges.Select(r => $"'{r.Key}'"));
+            e.ToTable(t => t.HasCheckConstraint("ck_community_age_ranges_age_range_code", $"age_range_code IN ({codes})"));
         });
 
         b.Entity<CommunityMembership>(e =>
