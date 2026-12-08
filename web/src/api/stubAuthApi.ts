@@ -78,12 +78,13 @@ export const stubAuthApi: AuthApi = {
     if (Object.keys(errors).length) throw validation(errors)
 
     const isParent = req.role === 'Parent'
+    const id = crypto.randomUUID()
     db.users[email] = {
       password: req.password,
       failedLogins: 0,
       lockedUntil: 0,
       me: {
-        id: crypto.randomUUID(),
+        id,
         email,
         status: 'active',
         emailVerified: true,
@@ -97,6 +98,7 @@ export const stubAuthApi: AuthApi = {
       },
     }
     save(db)
+    return { id, status: 'active' as const }
   },
 
   async verifyEmail() {

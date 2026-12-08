@@ -30,11 +30,14 @@ public static class AuthEndpoints
         return api;
     }
 
-    // POST /auth/register: create a pending account, grant Parent or file a role request, send the verification link.
+    // POST /auth/register: create the account, grant Parent or file a role request. With
+    // Auth:RequireEmailVerification off the account is active at once and no link is sent, except to
+    // emails on the Admin list, which must still verify before they get Admin.
     private static async Task<IResult> Register(
         RegisterRequest req, UserManager<User> users, AppDbContext db,
-        IEmailSender<User> email, IOptions<AppSettings> app)
+        IEmailSender<User> email, IOptions<AppSettings> app, IOptions<AuthSettings> auth, AdminRoster admins)
     {
+        var mustVerify = auth.Value.RequireEmailVerification || admins.IsListed(req.Email ?? "");
         var errors = new Dictionary<string, string[]>();
         var roleName = Role.SelfSelectable.FirstOrDefault(r => string.Equals(r, req.Role, StringComparison.OrdinalIgnoreCase));
         if (roleName is null)
@@ -53,7 +56,7 @@ public static class AuthEndpoints
         {
             UserName = req.Email,
             Email = req.Email,
-            Status = UserStatus.Pending,
+            Status = mustVerify ? UserStatus.Pending : UserStatus.Active,
             CreatedAt = now,
             UpdatedAt = now,
         };
@@ -73,6 +76,9 @@ public static class AuthEndpoints
 
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+
+        if (!mustVerify)
+            return TypedResults.Created("/api/v1/users/me", new { user.Id, status = "active" });
 
         var token = Encode(await users.GenerateEmailConfirmationTokenAsync(user));
         var link = $"{app.Value.WebBaseUrl}/verify-email?userId={user.Id}&token={token}";
@@ -116,6 +122,8 @@ public static class AuthEndpoints
         if (await users.FindByEmailAsync(req.Email) is { } user)
         {
             user.LastLoginAt = DateTimeOffset.UtcNow;
+            // Accounts created while verification was required can log in once it's off: activate them.
+            if (user.Status == UserStatus.Pending) user.Status = UserStatus.Active;
             await users.UpdateAsync(user);
         }
 
@@ -160,10 +168,11 @@ public static class AuthEndpoints
 
     // POST /auth/forgot-password: same answer whether or not the account exists.
     private static async Task<IResult> ForgotPassword(
-        ForgotPasswordRequest req, UserManager<User> users, IEmailSender<User> email, IOptions<AppSettings> app)
+        ForgotPasswordRequest req, UserManager<User> users, IEmailSender<User> email, IOptions<AppSettings> app,
+        IOptions<AuthSettings> auth)
     {
         var user = await users.FindByEmailAsync(req.Email);
-        if (user is not null && await users.IsEmailConfirmedAsync(user))
+        if (user is not null && (!auth.Value.RequireEmailVerification || await users.IsEmailConfirmedAsync(user)))
         {
             var token = Encode(await users.GeneratePasswordResetTokenAsync(user));
             var link = $"{app.Value.WebBaseUrl}/reset-password?email={Uri.EscapeDataString(user.Email!)}&token={token}";

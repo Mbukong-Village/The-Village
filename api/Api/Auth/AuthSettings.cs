@@ -18,6 +18,11 @@ public class AuthSettings
     public int CookieDays { get; set; } = 14;
     public int MaxFailedAttempts { get; set; } = 5;
     public int LockoutMinutes { get; set; } = 15;
+
+    // When false (the current choice), new accounts can log in straight away and get no verification
+    // link. Emails on the Admin:Emails list are still verified before they get Admin. Defaults to true
+    // here, so a missing setting is the safe choice; appsettings.json turns it off.
+    public bool RequireEmailVerification { get; set; } = true;
 }
 
 public class RateLimitSettings

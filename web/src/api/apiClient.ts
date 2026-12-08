@@ -2,7 +2,7 @@ import type { AuthApi } from './authApi'
 import type { FamilyApi } from './familyApi'
 import {
   ApiError, type Child, type ChildRequest, type Dashboard, type FamilyGroups, type Me, type RegisterRequest,
-  type UpdateProfileRequest,
+  type RegisterResult,  type UpdateProfileRequest,
 } from './types'
 
 /*
@@ -29,7 +29,7 @@ export function createApiClient(
   }
 
   return {
-    register: (req: RegisterRequest) => request('POST', '/auth/register', req),
+    register: (req: RegisterRequest) => request<RegisterResult>('POST', '/auth/register', req),
     verifyEmail: (userId: string, token: string) => request('POST', '/auth/verify-email', { userId, token }),
     login: (email: string, password: string) => request('POST', '/auth/login?useCookies=true', { email, password }),
     logout: () => request('POST', '/auth/logout'),

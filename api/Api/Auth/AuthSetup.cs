@@ -14,6 +14,7 @@ public static class AuthSetup
         var limits = config.GetSection("RateLimits").Get<RateLimitSettings>() ?? new RateLimitSettings();
         var cors = config.GetSection("Cors").Get<CorsSettings>() ?? new CorsSettings();
         services.Configure<AppSettings>(config.GetSection("App"));
+        services.Configure<AuthSettings>(config.GetSection("Auth"));
 
         // Identity with both schemes: the application cookie (web) and bearer tokens (mobile).
         // The default scheme accepts either.
@@ -30,7 +31,7 @@ public static class AuthSetup
                 o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(auth.LockoutMinutes);
 
                 o.User.RequireUniqueEmail = true;
-                o.SignIn.RequireConfirmedEmail = true;
+                o.SignIn.RequireConfirmedEmail = auth.RequireEmailVerification;
             })
             .AddRoles<Role>()
             .AddEntityFrameworkStores<AppDbContext>();

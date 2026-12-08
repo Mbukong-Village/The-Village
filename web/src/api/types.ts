@@ -10,6 +10,13 @@ export interface RegisterRequest {
   role: SignUpRole
 }
 
+/** 'active': the account can log in now. 'pending_verification': a verification link was emailed
+ * (when Auth:RequireEmailVerification is on, or for emails on the Admin list). */
+export interface RegisterResult {
+  id: string
+  status: 'active' | 'pending_verification'
+}
+
 export interface UpdateProfileRequest {
   firstName: string
   lastName: string

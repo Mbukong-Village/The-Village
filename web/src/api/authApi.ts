@@ -1,10 +1,10 @@
-import type { Me, RegisterRequest, UpdateProfileRequest } from './types'
+import type { Me, RegisterRequest, RegisterResult, UpdateProfileRequest } from './types'
 import { createApiClient } from './apiClient'
 import { stubAuthApi } from './stubAuthApi'
 
 // Everything the web app needs from the auth API. Methods reject with ApiError.
 export interface AuthApi {
-  register(req: RegisterRequest): Promise<void>
+  register(req: RegisterRequest): Promise<RegisterResult>
   verifyEmail(userId: string, token: string): Promise<void>
   login(email: string, password: string): Promise<void>
   logout(): Promise<void>
