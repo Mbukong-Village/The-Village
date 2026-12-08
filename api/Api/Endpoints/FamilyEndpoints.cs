@@ -1,4 +1,5 @@
 using Api.Auth;
+using Api.Cohorts;
 using Api.Data;
 using Api.Data.Entities;
 using Api.Journey;
@@ -60,7 +61,8 @@ public static class FamilyEndpoints
     // POST /family/children: creates the family if needed; at most 10 children per family.
     private static async Task<IResult> AddChild(
         ChildRequest req, HttpContext ctx, UserManager<User> users, AppDbContext db,
-        AgeCalculationEngine engine, FamilyJourneyService journey, TimeProvider time, CancellationToken ct)
+        AgeCalculationEngine engine, FamilyJourneyService journey, CohortService cohorts, TimeProvider time,
+        CancellationToken ct)
     {
         if (!Guid.TryParse(users.GetUserId(ctx.User), out var userId)) return TypedResults.Unauthorized();
         if (Validate(req, engine, out var nickname, out var age) is { } invalid) return invalid;
@@ -88,6 +90,7 @@ public static class FamilyEndpoints
         db.Children.Add(child);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        await cohorts.ReconcileAsync(family.Id, ct);
 
         return TypedResults.Created($"/api/v1/family/children/{child.Id}", ToResponse(child, engine));
     }
@@ -95,7 +98,7 @@ public static class FamilyEndpoints
     // PUT /family/children/{id}: replaces nickname, birth year and birth month.
     private static async Task<IResult> UpdateChild(
         Guid id, ChildRequest req, HttpContext ctx, UserManager<User> users, AppDbContext db,
-        AgeCalculationEngine engine, CancellationToken ct)
+        AgeCalculationEngine engine, CohortService cohorts, CancellationToken ct)
     {
         if (!Guid.TryParse(users.GetUserId(ctx.User), out var userId)) return TypedResults.Unauthorized();
         var child = await OwnChildren(db, userId).SingleOrDefaultAsync(c => c.Id == id, ct);
@@ -107,13 +110,14 @@ public static class FamilyEndpoints
         child.BirthMonth = req.BirthMonth!.Value;
         child.IsExpecting = age.AgeInMonths is null;
         await db.SaveChangesAsync(ct);
+        await cohorts.ReconcileAsync(child.FamilyId, ct);
 
         return TypedResults.Ok(ToResponse(child, engine));
     }
 
     // DELETE /family/children/{id}
     private static async Task<IResult> DeleteChild(
-        Guid id, HttpContext ctx, UserManager<User> users, AppDbContext db, CancellationToken ct)
+        Guid id, HttpContext ctx, UserManager<User> users, AppDbContext db, CohortService cohorts, CancellationToken ct)
     {
         if (!Guid.TryParse(users.GetUserId(ctx.User), out var userId)) return TypedResults.Unauthorized();
         var child = await OwnChildren(db, userId).SingleOrDefaultAsync(c => c.Id == id, ct);
@@ -121,6 +125,8 @@ public static class FamilyEndpoints
 
         db.Children.Remove(child);
         await db.SaveChangesAsync(ct);
+        // Ends the memberships only this child was causing.
+        await cohorts.ReconcileAsync(child.FamilyId, ct);
         return TypedResults.NoContent();
     }
 

@@ -15,6 +15,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Child> Children => Set<Child>();
     public DbSet<JourneyStage> JourneyStages => Set<JourneyStage>();
     public DbSet<JourneyMilestone> JourneyMilestones => Set<JourneyMilestone>();
+    public DbSet<Community> Communities => Set<Community>();
+    public DbSet<CommunityMembership> CommunityMemberships => Set<CommunityMembership>();
+    public DbSet<CohortMoveEvent> CohortMoveEvents => Set<CohortMoveEvent>();
+    public DbSet<ScheduledJobRun> ScheduledJobRuns => Set<ScheduledJobRun>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<RoleRequest> RoleRequests => Set<RoleRequest>();
 
@@ -107,6 +111,42 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(m => m.Title).HasMaxLength(100);
             e.Property(m => m.Description).HasMaxLength(500);
             e.HasData(JourneySeed.Milestones);
+        });
+
+        b.Entity<Community>(e =>
+        {
+            e.Property(c => c.Kind).HasConversion<string>().HasMaxLength(20);
+            e.Property(c => c.Key).HasMaxLength(50);
+            e.HasIndex(c => c.Key).IsUnique();
+            e.Property(c => c.Name).HasMaxLength(100);
+            e.Property(c => c.Description).HasMaxLength(500);
+            e.HasIndex(c => new { c.Kind, c.SortOrder });
+            e.HasOne<User>().WithMany().HasForeignKey(c => c.CreatedByUserId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        b.Entity<CommunityMembership>(e =>
+        {
+            e.Property(m => m.Source).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(m => new { m.UserId, m.CommunityId }).IsUnique();
+            // Postgres's xmin system column as a row version: two copies changing the same row conflict.
+            e.Property<uint>("xmin").IsRowVersion();
+            e.HasIndex(m => m.CommunityId);
+            e.HasOne<User>().WithMany().HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(m => m.Community).WithMany().HasForeignKey(m => m.CommunityId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<CohortMoveEvent>(e =>
+        {
+            e.HasIndex(m => new { m.UserId, m.MovedOn });
+            e.HasOne<User>().WithMany().HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(m => m.From).WithMany().HasForeignKey(m => m.FromCommunityId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(m => m.To).WithMany().HasForeignKey(m => m.ToCommunityId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<ScheduledJobRun>(e =>
+        {
+            e.HasKey(r => r.JobName);
+            e.Property(r => r.JobName).HasMaxLength(100);
         });
 
         b.Entity<RefreshToken>(e =>

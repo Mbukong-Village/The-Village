@@ -44,6 +44,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("RateLimits:LoginPerMinute", "100000");
         builder.UseSetting("RateLimits:RegisterPerHour", "100000");
         builder.UseSetting("RateLimits:ForgotPasswordPerHour", "100000");
+        // Tests run the cohort job themselves.
+        builder.UseSetting("Cohorts:ScheduleEnabled", "false");
 
         // Capture every level and category, whatever appsettings says.
         builder.ConfigureLogging(logging => logging

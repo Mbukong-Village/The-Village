@@ -1,6 +1,6 @@
 import { act, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { DEMO, renderApp } from '../test/renderApp'
+import { DEMO, greetingFor, renderApp } from '../test/renderApp'
 import { SLIDE_MS, slides } from './landingContent'
 
 afterEach(() => vi.useRealTimers())
@@ -56,10 +56,10 @@ describe('Landing page', () => {
     await user.type(await screen.findByLabelText('Email'), DEMO.email)
     await user.type(screen.getByLabelText('Password'), DEMO.password)
     await user.click(screen.getByRole('button', { name: 'Log in' }))
-    await screen.findByRole('heading', { name: `Welcome, ${DEMO.displayName}!` })
+    await screen.findByRole('heading', { name: greetingFor(DEMO.displayName) })
 
     await act(() => router.navigate('/'))
-    expect(await screen.findByRole('heading', { name: `Welcome, ${DEMO.displayName}!` })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: greetingFor(DEMO.displayName) })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/home')
   })
 })

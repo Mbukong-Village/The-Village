@@ -1,6 +1,7 @@
 import { screen, waitFor } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
-import { DEMO, renderApp } from './test/renderApp'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { authApi } from './api/authApi'
+import { DEMO, greetingFor, renderApp } from './test/renderApp'
 
 async function logIn(user: ReturnType<typeof renderApp>['user'], email: string, password: string) {
   await user.type(await screen.findByLabelText('Email'), email)
@@ -17,7 +18,7 @@ describe('signing in and out', () => {
   it('logs in and shows the user’s name on Home', async () => {
     const { user } = renderApp('/login')
     await logIn(user, DEMO.email, DEMO.password)
-    expect(await screen.findByRole('heading', { name: `Welcome, ${DEMO.displayName}!` })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: greetingFor(DEMO.displayName) })).toBeInTheDocument()
   })
 
   it('shows a friendly message for a wrong password', async () => {
@@ -93,7 +94,7 @@ describe('registration and profile setup', () => {
     await user.type(screen.getByLabelText('Last name'), 'Okafor')
     await user.type(screen.getByLabelText('Display name'), 'Nia O')
     await user.click(screen.getByRole('button', { name: 'Save and continue' }))
-    expect(await screen.findByRole('heading', { name: 'Welcome, Nia O!' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: greetingFor('Nia O') })).toBeInTheDocument()
   })
 })
 
@@ -133,5 +134,20 @@ describe('password reset', () => {
   it('explains an incomplete link', async () => {
     renderApp('/reset-password?email=demo%40village.test')
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('invalid, incomplete or has expired'))
+  })
+})
+
+describe('when the API cannot be reached', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('says so with Try again, instead of showing the login page', async () => {
+    vi.spyOn(authApi, 'getMe').mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    const { user } = renderApp('/home')
+
+    expect(await screen.findByRole('heading', { name: "We can't reach The Village" })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Log in' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument()
   })
 })

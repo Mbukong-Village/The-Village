@@ -1,3 +1,4 @@
+using Api.Cohorts;
 using Api.Data;
 using Api.Data.Entities;
 using Api.Endpoints;
@@ -8,7 +9,7 @@ namespace Api.Journey;
 
 // The family's journey: the family record, and the dashboard built from each child's age.
 // Stage text, limits and milestones are read from the database, so the content team can edit them.
-public class FamilyJourneyService(AppDbContext db, AgeCalculationEngine engine, TimeProvider time)
+public class FamilyJourneyService(AppDbContext db, AgeCalculationEngine engine, CohortService cohorts, TimeProvider time)
 {
     public const int MilestonesPerChild = 3;
 
@@ -36,6 +37,7 @@ public class FamilyJourneyService(AppDbContext db, AgeCalculationEngine engine, 
     public async Task<DashboardResponse> GetDashboardAsync(Guid userId, CancellationToken ct = default)
     {
         var family = await GetOrCreateFamilyAsync(userId, ct);
+        await cohorts.ReconcileAsync(family.Id, ct);
 
         var names = await db.Profiles.AsNoTracking()
             .Where(p => p.UserId == userId)

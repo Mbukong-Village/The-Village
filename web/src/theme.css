@@ -57,6 +57,28 @@
   --indicator-width: 2.25rem;     /* headline indicator bars */
   --indicator-height: 2px;
 
+  /* Controls, dialogs and loading */
+  --touch-target: 44px;           /* smallest tap size on phones */
+  --switch-width: 2.75rem;
+  --switch-height: 1.5rem;
+  --switch-thumb: 1.125rem;
+  --color-switch-off: #bdbdb8;
+  --color-overlay: rgb(17 17 17 / 0.45);
+  --dialog-width: 26rem;
+  --color-skeleton: #e6e6e3;
+  --color-skeleton-shine: #f4f4f2;
+  --skeleton-line: 0.875rem;
+  --skeleton-title: 1.75rem;
+  --skeleton-card: 9rem;
+  --duration-shimmer: 1400ms;
+  --duration-switch: 150ms;
+
+  /* Dashboard */
+  --card-min: 18rem;              /* narrowest child card before the grid wraps */
+  --sidebar-width: 20rem;
+  /* Breakpoints can't be variables (CSS doesn't allow var() in media queries): index.css uses
+     480px (phone) and 900px (dashboard gets a sidebar). */
+
   /* Motion */
   --duration-fade: 900ms;
   --duration-enter: 1100ms;

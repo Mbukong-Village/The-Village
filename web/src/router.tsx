@@ -8,13 +8,16 @@ import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { VerifyEmailPage } from './pages/VerifyEmailPage'
 import { ProfileSetupPage } from './pages/ProfileSetupPage'
-import { HomePage } from './pages/HomePage'
+import { FamilyDashboardPage } from './pages/FamilyDashboardPage'
+import { ChildProfilePage } from './pages/ChildProfilePage'
 
 export const routes = [
   {
     element: <WideLayout />,
     children: [
       { element: <RedirectIfSignedIn />, children: [{ path: '/', element: <LandingPage /> }] },
+      // Where every login lands.
+      { element: <RequireAuth />, children: [{ path: '/home', element: <FamilyDashboardPage /> }] },
     ],
   },
   {
@@ -34,8 +37,9 @@ export const routes = [
       {
         element: <RequireAuth />,
         children: [
-          { path: '/home', element: <HomePage /> },
           { path: '/profile-setup', element: <ProfileSetupPage /> },
+          { path: '/children/new', element: <ChildProfilePage /> },
+          { path: '/children/:id', element: <ChildProfilePage /> },
         ],
       },
       { path: '*', element: <Navigate to="/" replace /> },

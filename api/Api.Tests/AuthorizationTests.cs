@@ -86,24 +86,7 @@ public class AuthorizationTests(ApiFactory factory)
         Assert.Contains("Admin", me.Strings("roles"));
     }
 
-    private static readonly SemaphoreSlim AdminLock = new(1, 1);
-    private static bool _adminCreated;
-
-    // The configured admin email is registered once per test run.
-    private async Task<string> AdminEmailAsync()
-    {
-        await AdminLock.WaitAsync();
-        try
-        {
-            if (!_adminCreated)
-            {
-                await factory.CreateUserAsync("Parent", ApiFactory.AdminEmail);
-                _adminCreated = true;
-            }
-            return ApiFactory.AdminEmail;
-        }
-        finally { AdminLock.Release(); }
-    }
+    private Task<string> AdminEmailAsync() => factory.AdminEmailAsync();
 
     private static async Task<string> FindIdAsync(HttpClient admin, string email, int total)
     {

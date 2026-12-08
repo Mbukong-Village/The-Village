@@ -34,6 +34,25 @@ public static class TestApi
         return email;
     }
 
+    private static readonly SemaphoreSlim AdminLock = new(1, 1);
+    private static bool _adminCreated;
+
+    // The configured Admin email (ApiFactory.AdminEmail), registered once per test run.
+    public static async Task<string> AdminEmailAsync(this ApiFactory factory)
+    {
+        await AdminLock.WaitAsync();
+        try
+        {
+            if (!_adminCreated)
+            {
+                await factory.CreateUserAsync("Parent", ApiFactory.AdminEmail);
+                _adminCreated = true;
+            }
+            return ApiFactory.AdminEmail;
+        }
+        finally { AdminLock.Release(); }
+    }
+
     public static Task<HttpResponseMessage> LoginAsync(this HttpClient client, string email,
         string password = Password, bool cookies = false) =>
         client.PostAsJsonAsync($"/api/v1/auth/login{(cookies ? "?useCookies=true" : "")}", new { email, password });

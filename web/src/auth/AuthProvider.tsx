@@ -1,14 +1,19 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { authApi } from '../api/authApi'
 import type { Me } from '../api/types'
+import { friendlyError } from '../lib/errors'
 import { AuthContext, type AuthState } from './AuthContext'
 
+// Loads the signed-in user once. A failure other than "signed out" (getMe returns null for a 401)
+// means the API couldn't be reached: show that, with Try again, rather than the login page.
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<Me | null | undefined>(undefined)
+  const [loadError, setLoadError] = useState<unknown>()
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    authApi.getMe().then(setUser, () => setUser(null))
-  }, [])
+    authApi.getMe().then(setUser, setLoadError)
+  }, [attempt])
 
   const value = useMemo<AuthState>(() => ({
     user,
@@ -22,6 +27,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null)
     },
   }), [user])
+
+  if (loadError !== undefined)
+    return (
+      <main className="app-main">
+        <div className="card stack" role="alert">
+          <h1>We can't reach The Village</h1>
+          <p>{friendlyError(loadError)}</p>
+          <button type="button" className="btn btn-primary" onClick={() => { setLoadError(undefined); setAttempt((a) => a + 1) }}>
+            Try again
+          </button>
+        </div>
+      </main>
+    )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

@@ -55,6 +55,12 @@ function load(): StubDb {
 
 const save = (db: StubDb) => localStorage.setItem(KEY, JSON.stringify(db))
 
+/** The stub's signed-in user, for the other stub APIs. */
+export function stubSignedInUser(): Me | null {
+  const db = load()
+  return db.sessionEmail ? (db.users[db.sessionEmail]?.me ?? null) : null
+}
+
 const validation = (errors: Record<string, string[]>) =>
   new ApiError(400, 'One or more validation errors occurred.', undefined, errors)
 

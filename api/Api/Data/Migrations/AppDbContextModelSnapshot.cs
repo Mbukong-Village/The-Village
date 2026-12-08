@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207033757_FamiliesChildrenJourney";
+    public override string LastMigrationId => "20261208222450_Communities";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -70,6 +70,169 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("ck_children_birth_month", "birth_month BETWEEN 1 AND 12");
                     });
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.CohortMoveEvent", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<Guid?>("FromCommunityId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("from_community_id");
+
+                b.Property<DateOnly>("MovedOn")
+                    .HasColumnType("date")
+                    .HasColumnName("moved_on");
+
+                b.Property<Guid?>("ToCommunityId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("to_community_id");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_cohort_move_events");
+
+                b.HasIndex("FromCommunityId")
+                    .HasDatabaseName("ix_cohort_move_events_from_community_id");
+
+                b.HasIndex("ToCommunityId")
+                    .HasDatabaseName("ix_cohort_move_events_to_community_id");
+
+                b.HasIndex("UserId", "MovedOn")
+                    .HasDatabaseName("ix_cohort_move_events_user_id_moved_on");
+
+                b.ToTable("cohort_move_events");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.Community", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset?>("ArchivedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("archived_at");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("created_by_user_id");
+
+                b.Property<string>("Description")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("description");
+
+                b.Property<bool>("IsActive")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_active");
+
+                b.Property<string>("Key")
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)")
+                    .HasColumnName("key");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("kind");
+
+                b.Property<int?>("MonthNumber")
+                    .HasColumnType("integer")
+                    .HasColumnName("month_number");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("name");
+
+                b.Property<int>("SortOrder")
+                    .HasColumnType("integer")
+                    .HasColumnName("sort_order");
+
+                b.HasKey("Id")
+                    .HasName("pk_communities");
+
+                b.HasIndex("CreatedByUserId")
+                    .HasDatabaseName("ix_communities_created_by_user_id");
+
+                b.HasIndex("Key")
+                    .IsUnique()
+                    .HasDatabaseName("ix_communities_key");
+
+                b.HasIndex("Kind", "SortOrder")
+                    .HasDatabaseName("ix_communities_kind_sort_order");
+
+                b.ToTable("communities");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.CommunityMembership", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("CommunityId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("community_id");
+
+                b.Property<DateTimeOffset>("JoinedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("joined_at");
+
+                b.Property<DateTimeOffset?>("LeftAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("left_at");
+
+                b.Property<bool>("OptedOut")
+                    .HasColumnType("boolean")
+                    .HasColumnName("opted_out");
+
+                b.Property<string>("Source")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("source");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<uint>("xmin")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id")
+                    .HasName("pk_community_memberships");
+
+                b.HasIndex("CommunityId")
+                    .HasDatabaseName("ix_community_memberships_community_id");
+
+                b.HasIndex("UserId", "CommunityId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_community_memberships_user_id_community_id");
+
+                b.ToTable("community_memberships");
             });
 
         modelBuilder.Entity("Api.Data.Entities.Family", b =>
@@ -588,6 +751,23 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("role_requests");
             });
 
+        modelBuilder.Entity("Api.Data.Entities.ScheduledJobRun", b =>
+            {
+                b.Property<string>("JobName")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("job_name");
+
+                b.Property<DateTimeOffset>("LastCompletedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_completed_at");
+
+                b.HasKey("JobName")
+                    .HasName("pk_scheduled_job_runs");
+
+                b.ToTable("scheduled_job_runs");
+            });
+
         modelBuilder.Entity("Api.Data.Entities.User", b =>
             {
                 b.Property<Guid>("Id")
@@ -840,6 +1020,60 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("fk_children_families_family_id");
 
                 b.Navigation("Family");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.CohortMoveEvent", b =>
+            {
+                b.HasOne("Api.Data.Entities.Community", "From")
+                    .WithMany()
+                    .HasForeignKey("FromCommunityId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .HasConstraintName("fk_cohort_move_events_communities_from_community_id");
+
+                b.HasOne("Api.Data.Entities.Community", "To")
+                    .WithMany()
+                    .HasForeignKey("ToCommunityId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .HasConstraintName("fk_cohort_move_events_communities_to_community_id");
+
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_cohort_move_events_users_user_id");
+
+                b.Navigation("From");
+
+                b.Navigation("To");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.Community", b =>
+            {
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("CreatedByUserId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_communities_users_created_by_user_id");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.CommunityMembership", b =>
+            {
+                b.HasOne("Api.Data.Entities.Community", "Community")
+                    .WithMany()
+                    .HasForeignKey("CommunityId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_community_memberships_communities_community_id");
+
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_community_memberships_users_user_id");
+
+                b.Navigation("Community");
             });
 
         modelBuilder.Entity("Api.Data.Entities.Family", b =>

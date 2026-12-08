@@ -6,6 +6,8 @@ public record AgeRange(string Key, string Label);
 
 public record JourneyStageRef(int Id, string Name);
 
+public record AgeRangeDefinition(string Key, string Label, int? MinMonths, int? MaxMonths, int StageId);
+
 // AgeInMonths is null while expecting.
 public record AgeResult(int? AgeInMonths, string Label, AgeRange AgeRange, JourneyStageRef JourneyStage);
 
@@ -16,17 +18,21 @@ public class AgeCalculationEngine(TimeProvider time)
     public const int MaxAgeMonths = 215;      // 17 years 11 months; 18 and older is rejected
     public const int MaxMonthsAhead = 9;      // due dates further ahead are rejected
 
-    // Age ranges from SPEC.md, keyed by the journey stage that covers the same months.
-    private static readonly Dictionary<int, AgeRange> RangesByStageId = new()
-    {
-        [1] = new("expecting", "Expecting"),
-        [2] = new("0-11m", "0–11 months"),
-        [3] = new("12-35m", "12–35 months"),
-        [4] = new("3-5y", "3–5 years"),
-        [5] = new("6-8y", "6–8 years"),
-        [6] = new("9-12y", "9–12 years"),
-        [7] = new("13-17y", "13–17 years"),
-    };
+    // Age ranges from SPEC.md, in order, with the journey stage covering the same months.
+    // Months are inclusive; Expecting has none.
+    public static readonly IReadOnlyList<AgeRangeDefinition> AgeRanges =
+    [
+        new("expecting", "Expecting", null, null, StageId: 1),
+        new("0-11m", "0–11 months", 0, 11, StageId: 2),
+        new("12-35m", "12–35 months", 12, 35, StageId: 3),
+        new("3-5y", "3–5 years", 36, 71, StageId: 4),
+        new("6-8y", "6–8 years", 72, 107, StageId: 5),
+        new("9-12y", "9–12 years", 108, 155, StageId: 6),
+        new("13-17y", "13–17 years", 156, 215, StageId: 7),
+    ];
+
+    private static readonly Dictionary<int, AgeRange> RangesByStageId =
+        AgeRanges.ToDictionary(r => r.StageId, r => new AgeRange(r.Key, r.Label));
 
     public AgeResult Calculate(int birthYear, int birthMonth)
     {

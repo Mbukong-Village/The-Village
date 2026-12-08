@@ -4,7 +4,7 @@ interface Props {
   children: ReactNode
   busy?: boolean
   busyText?: string
-  variant?: 'primary' | 'secondary'
+  variant?: 'primary' | 'secondary' | 'danger'
   type?: 'submit' | 'button'
   onClick?: () => void
 }

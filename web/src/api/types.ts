@@ -54,3 +54,77 @@ export class ApiError extends Error {
     this.fieldErrors = fieldErrors
   }
 }
+
+// Family (Sprint 2): /family/children, /family/dashboard and /family/groups.
+
+export interface ChildRequest {
+  nickname: string
+  birthYear: number
+  birthMonth: number // 1–12; for an expected baby, the due month
+}
+
+export interface AgeRange {
+  key: string
+  label: string
+}
+
+export interface JourneyStageRef {
+  id: number
+  name: string
+}
+
+export interface Child {
+  id: string
+  nickname: string
+  birthYear: number
+  birthMonth: number
+  isExpecting: boolean
+  ageInMonths: number | null // null while expecting
+  ageLabel: string // e.g. "2 years 3 months", "Expecting", "18+"
+  ageRange: AgeRange | null // null once 18
+  journeyStage: JourneyStageRef | null
+  createdAt: string
+}
+
+export interface Milestone {
+  title: string
+  description: string
+}
+
+export interface DashboardStage {
+  name: string
+  summary: string
+  milestones: Milestone[]
+}
+
+export interface DashboardChild {
+  id: string
+  nickname: string
+  ageLabel: string
+  ageRange: AgeRange | null
+  stage: DashboardStage | null
+}
+
+export interface Dashboard {
+  displayName: string | null
+  children: DashboardChild[]
+}
+
+export interface Group {
+  id: string
+  name: string
+  kind: 'monthly' | 'topic'
+  joinedAt: string
+}
+
+// A change to the parent's groups: a move (from and to), a join (from null) or a leave (to null).
+export interface GroupMove {
+  from: string | null
+  to: string | null
+  movedOn: string // yyyy-mm-dd
+}
+
+export interface FamilyGroups {
+  groups: Group[]
+  recentMoves: GroupMove[]
+}

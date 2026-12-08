@@ -1,4 +1,5 @@
 using Api.Auth;
+using Api.Cohorts;
 using Api.Data;
 using Api.Endpoints;
 using Api.Journey;
@@ -15,6 +16,11 @@ builder.Services.AddVillageAuth(builder.Configuration);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<AgeCalculationEngine>();
 builder.Services.AddScoped<FamilyJourneyService>();
+builder.Services.Configure<CohortSettings>(builder.Configuration.GetSection("Cohorts"));
+builder.Services.AddScoped<CommunitySync>();
+builder.Services.AddScoped<CohortService>();
+builder.Services.AddSingleton<ICohortReconcileJob, CohortReconcileJob>();
+builder.Services.AddHostedService<CohortScheduler>();
 
 var app = builder.Build();
 
@@ -30,12 +36,14 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapHealthChecks("/health");
-app.MapGroup("/api/v1").MapAuthEndpoints().MapUserEndpoints().MapAdminUserEndpoints().MapFamilyEndpoints();
+app.MapGroup("/api/v1").MapAuthEndpoints().MapUserEndpoints().MapAdminUserEndpoints().MapFamilyEndpoints().MapCohortEndpoints();
 
-// Sync the Admin role with the owners' Admin:Emails list before serving requests.
+// Before serving requests: sync the Admin role with the owners' Admin:Emails list, and the
+// Monthly communities with Cohorts:HighestMonth.
 using (var scope = app.Services.CreateScope())
 {
     await scope.ServiceProvider.GetRequiredService<AdminRoster>().SyncAsync();
+    await scope.ServiceProvider.GetRequiredService<CommunitySync>().SyncAsync();
 }
 
 app.Run();
