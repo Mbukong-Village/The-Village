@@ -15,6 +15,5 @@ public class User : IdentityUser<Guid>
     public DateTimeOffset UpdatedAt { get; set; }
 
     public Profile? Profile { get; set; }
-    public ICollection<ChildProfile> Children { get; set; } = [];
     public ICollection<UserRole> UserRoles { get; set; } = [];
 }

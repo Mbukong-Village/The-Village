@@ -1,4 +1,5 @@
 import { Navigate, Outlet, useLocation } from 'react-router'
+import { Skeleton } from '../components/Skeleton'
 import { useAuth } from './AuthContext'
 
 // Signed-out users go to /login (and come back afterwards); users who haven't finished
@@ -7,22 +8,22 @@ export function RequireAuth() {
   const { user } = useAuth()
   const location = useLocation()
 
-  if (user === undefined) return <p className="muted" role="status">Loading…</p>
+  if (user === undefined) return <Skeleton />
   if (user === null) return <Navigate to="/login" replace state={{ from: location.pathname }} />
   if (!user.profileComplete && location.pathname !== '/profile-setup')
     return <Navigate to="/profile-setup" replace />
   return <Outlet />
 }
 
-// Pages for signed-out users (login, register, …) send signed-in users on: back to the page
-// that sent them to /login, or home.
+// Pages for signed-out users (landing, login, register, …) send signed-in users on: back to
+// the page that sent them to /login, or /home.
 export function RedirectIfSignedIn() {
   const { user } = useAuth()
   const location = useLocation()
-  if (user === undefined) return <p className="muted" role="status">Loading…</p>
+  if (user === undefined) return <Skeleton />
   if (user) {
     const from = (location.state as { from?: string } | null)?.from
-    return <Navigate to={from && from !== '/login' ? from : '/'} replace />
+    return <Navigate to={from && from !== '/login' ? from : '/home'} replace />
   }
   return <Outlet />
 }

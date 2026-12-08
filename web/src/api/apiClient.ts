@@ -1,5 +1,9 @@
 import type { AuthApi } from './authApi'
-import { ApiError, type Me, type RegisterRequest, type UpdateProfileRequest } from './types'
+import type { FamilyApi } from './familyApi'
+import {
+  ApiError, type Child, type ChildRequest, type Dashboard, type FamilyGroups, type Me, type RegisterRequest,
+  type UpdateProfileRequest,
+} from './types'
 
 /*
  * The one place the web app talks to the API (/api/v1, see SPEC.md).
@@ -7,7 +11,9 @@ import { ApiError, type Me, type RegisterRequest, type UpdateProfileRequest } fr
  * session with ?useCookies=true. Failed responses become ApiError, using the API's
  * problem+json title (e.g. invalid_credentials) and validation errors when present.
  */
-export function createApiClient(baseUrl: string, fetchFn: typeof fetch = (...args) => fetch(...args)): AuthApi {
+export function createApiClient(
+  baseUrl: string, fetchFn: typeof fetch = (...args) => fetch(...args),
+): AuthApi & FamilyApi {
   const root = `${baseUrl.replace(/\/+$/, '')}/api/v1`
 
   async function request<T = void>(method: string, path: string, body?: unknown): Promise<T> {
@@ -39,6 +45,14 @@ export function createApiClient(baseUrl: string, fetchFn: typeof fetch = (...arg
     forgotPassword: (email: string) => request('POST', '/auth/forgot-password', { email }),
     resetPassword: (email: string, token: string, newPassword: string) =>
       request('POST', '/auth/reset-password', { email, token, newPassword }),
+
+    listChildren: () => request<Child[]>('GET', '/family/children'),
+    getChild: (id: string) => request<Child>('GET', `/family/children/${encodeURIComponent(id)}`),
+    addChild: (req: ChildRequest) => request<Child>('POST', '/family/children', req),
+    updateChild: (id: string, req: ChildRequest) => request<Child>('PUT', `/family/children/${encodeURIComponent(id)}`, req),
+    removeChild: (id: string) => request('DELETE', `/family/children/${encodeURIComponent(id)}`),
+    getDashboard: () => request<Dashboard>('GET', '/family/dashboard'),
+    getGroups: () => request<FamilyGroups>('GET', '/family/groups'),
   }
 }
 

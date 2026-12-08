@@ -8,7 +8,10 @@ export function friendlyError(err: unknown): string {
       case 'locked_out': return 'Too many failed attempts, so your account is locked for 15 minutes. Try again later, or reset your password.'
       case 'email_not_verified': return 'Please verify your email first. Check your inbox for the link we sent when you signed up.'
       case 'invalid_link': return 'This reset link is invalid or has expired. Request a new one below.'
+      case 'child_limit_reached': return 'You can add up to 10 children to your family.'
+      case 'child_not_found': return "We couldn't find that child's profile. It may have been removed."
     }
+    if (err.status === 403) return 'Family profiles are for Parent accounts.'
     if (err.status === 429) return 'Too many attempts. Please wait a minute and try again.'
     if (err.status === 400) return 'Please fix the highlighted fields and try again.'
     if (err.status === 401) return 'Your session has ended. Please log in again.'

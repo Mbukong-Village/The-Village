@@ -11,7 +11,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         IdentityUserLogin<Guid>, IdentityRoleClaim<Guid>, IdentityUserToken<Guid>>(options)
 {
     public DbSet<Profile> Profiles => Set<Profile>();
-    public DbSet<ChildProfile> ChildProfiles => Set<ChildProfile>();
+    public DbSet<Family> Families => Set<Family>();
+    public DbSet<Child> Children => Set<Child>();
+    public DbSet<JourneyStage> JourneyStages => Set<JourneyStage>();
+    public DbSet<JourneyMilestone> JourneyMilestones => Set<JourneyMilestone>();
+    public DbSet<Community> Communities => Set<Community>();
+    public DbSet<CommunityMembership> CommunityMemberships => Set<CommunityMembership>();
+    public DbSet<CohortMoveEvent> CohortMoveEvents => Set<CohortMoveEvent>();
+    public DbSet<ScheduledJobRun> ScheduledJobRuns => Set<ScheduledJobRun>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<RoleRequest> RoleRequests => Set<RoleRequest>();
 
@@ -73,14 +80,73 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(p => p.Phone).HasMaxLength(32);
         });
 
-        b.Entity<ChildProfile>(e =>
+        b.Entity<Family>(e =>
         {
-            e.HasOne(c => c.Parent).WithMany(u => u.Children)
-                .HasForeignKey(c => c.ParentUserId).OnDelete(DeleteBehavior.Cascade);
-            e.Property(c => c.FirstName).HasMaxLength(100);
-            e.Property(c => c.LastName).HasMaxLength(100);
-            e.Property(c => c.DisplayName).HasMaxLength(100);
-            e.Property(c => c.KeptAfter10At).HasColumnName("kept_after_10_at");
+            e.HasIndex(f => f.OwnerUserId).IsUnique();
+            e.HasOne(f => f.Owner).WithOne()
+                .HasForeignKey<Family>(f => f.OwnerUserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<Child>(e =>
+        {
+            e.ToTable("children", t => t.HasCheckConstraint("ck_children_birth_month", "birth_month BETWEEN 1 AND 12"));
+            e.HasOne(c => c.Family).WithMany(f => f.Children)
+                .HasForeignKey(c => c.FamilyId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(c => c.Nickname).HasMaxLength(50);
+        });
+
+        b.Entity<JourneyStage>(e =>
+        {
+            e.Property(s => s.Name).HasMaxLength(50);
+            e.Property(s => s.Id).ValueGeneratedNever(); // IDs are fixed in JourneySeed
+            e.Property(s => s.Summary).HasMaxLength(500);
+            e.HasData(JourneySeed.Stages);
+        });
+
+        b.Entity<JourneyMilestone>(e =>
+        {
+            e.HasOne(m => m.Stage).WithMany(s => s.Milestones)
+                .HasForeignKey(m => m.StageId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(m => m.Id).ValueGeneratedNever();
+            e.Property(m => m.Title).HasMaxLength(100);
+            e.Property(m => m.Description).HasMaxLength(500);
+            e.HasData(JourneySeed.Milestones);
+        });
+
+        b.Entity<Community>(e =>
+        {
+            e.Property(c => c.Kind).HasConversion<string>().HasMaxLength(20);
+            e.Property(c => c.Key).HasMaxLength(50);
+            e.HasIndex(c => c.Key).IsUnique();
+            e.Property(c => c.Name).HasMaxLength(100);
+            e.Property(c => c.Description).HasMaxLength(500);
+            e.HasIndex(c => new { c.Kind, c.SortOrder });
+            e.HasOne<User>().WithMany().HasForeignKey(c => c.CreatedByUserId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        b.Entity<CommunityMembership>(e =>
+        {
+            e.Property(m => m.Source).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(m => new { m.UserId, m.CommunityId }).IsUnique();
+            // Postgres's xmin system column as a row version: two copies changing the same row conflict.
+            e.Property<uint>("xmin").IsRowVersion();
+            e.HasIndex(m => m.CommunityId);
+            e.HasOne<User>().WithMany().HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(m => m.Community).WithMany().HasForeignKey(m => m.CommunityId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<CohortMoveEvent>(e =>
+        {
+            e.HasIndex(m => new { m.UserId, m.MovedOn });
+            e.HasOne<User>().WithMany().HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(m => m.From).WithMany().HasForeignKey(m => m.FromCommunityId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(m => m.To).WithMany().HasForeignKey(m => m.ToCommunityId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<ScheduledJobRun>(e =>
+        {
+            e.HasKey(r => r.JobName);
+            e.Property(r => r.JobName).HasMaxLength(100);
         });
 
         b.Entity<RefreshToken>(e =>

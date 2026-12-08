@@ -17,3 +17,6 @@ export function renderApp(path = '/') {
 }
 
 export const DEMO = { email: 'demo@village.test', password: 'Demo!pass1', displayName: 'Dana' }
+
+/** The dashboard heading for `name`: "Good morning, Dana", "Good afternoon, Dana" or "Good evening, Dana". */
+export const greetingFor = (name: string) => new RegExp(`^Good (morning|afternoon|evening), ${name}$`)

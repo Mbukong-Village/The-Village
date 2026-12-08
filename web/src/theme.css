@@ -2,33 +2,43 @@
  * The Village App theme: the ONLY place colors, fonts, sizes, spacing and radii are defined.
  * Components use these variables and never hard-code values, so the design system can
  * replace this file without touching anything else.
+ *
+ * Look: light gray, white and black; an elegant serif for headings, a clean sans-serif for text.
  */
+
+/* Heading font, served from the app itself (no third-party font requests). */
+@import "@fontsource/cormorant-garamond/latin-500.css";
+@import "@fontsource/cormorant-garamond/latin-600.css";
+
 :root {
   /* Colors */
-  --color-bg: #f7f5f2;
-  --color-surface: #ffffff;
-  --color-text: #1f2933;
-  --color-text-muted: #5f6b76;
-  --color-border: #d9d4cc;
-  --color-primary: #2f6f5e;
-  --color-primary-hover: #255a4c;
+  --color-bg: #f2f2f0;            /* light gray page */
+  --color-surface: #ffffff;       /* white cards */
+  --color-text: #111111;          /* near-black */
+  --color-text-muted: #5b5b5b;
+  --color-border: #dcdcd9;
+  --color-primary: #111111;       /* black buttons and links */
+  --color-primary-hover: #3a3a3a;
   --color-on-primary: #ffffff;
-  --color-danger: #b42318;
-  --color-danger-bg: #fdecea;
-  --color-success: #1e7a46;
-  --color-success-bg: #e8f5ee;
-  --color-focus: #2f6f5e;
+  --color-danger: #9b1c1c;        /* errors stay a deep red so they can't be missed */
+  --color-danger-bg: #f8eded;
+  --color-success: #111111;
+  --color-success-bg: #e9e9e6;
+  --color-focus: #111111;
 
   /* Typography */
-  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-heading: var(--font-body);
+  --font-body: "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+  --font-heading: "Cormorant Garamond", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   --font-size-sm: 0.875rem;
   --font-size-md: 1rem;
   --font-size-lg: 1.25rem;
-  --font-size-xl: 1.75rem;
+  --font-size-xl: 2.5rem;
+  --font-size-display: clamp(3rem, 8vw, 6rem);   /* landing headline */
+  --font-weight-heading: 500;
+  --letter-spacing-wide: 0.22em;                 /* wordmark and small labels */
   --font-weight-normal: 400;
   --font-weight-bold: 600;
-  --line-height: 1.5;
+  --line-height: 1.6;
 
   /* Spacing, shape, elevation */
   --space-1: 0.25rem;
@@ -36,9 +46,42 @@
   --space-3: 0.75rem;
   --space-4: 1rem;
   --space-6: 1.5rem;
-  --space-8: 2rem;
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --shadow-card: 0 1px 3px rgb(0 0 0 / 0.08), 0 4px 16px rgb(0 0 0 / 0.04);
-  --content-width: 28rem;
+  --space-8: 2.5rem;
+  --radius-sm: 3px;
+  --radius-md: 6px;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 16px 40px rgb(0 0 0 / 0.06);
+  --content-width: 30rem;
+  --page-width: 72rem;
+  --text-measure: 34rem;          /* comfortable line length for the hero line */
+  --column-min: 14rem;            /* narrowest column in the roles band */
+  --indicator-width: 2.25rem;     /* headline indicator bars */
+  --indicator-height: 2px;
+
+  /* Controls, dialogs and loading */
+  --touch-target: 44px;           /* smallest tap size on phones */
+  --switch-width: 2.75rem;
+  --switch-height: 1.5rem;
+  --switch-thumb: 1.125rem;
+  --color-switch-off: #bdbdb8;
+  --color-overlay: rgb(17 17 17 / 0.45);
+  --dialog-width: 26rem;
+  --color-skeleton: #e6e6e3;
+  --color-skeleton-shine: #f4f4f2;
+  --skeleton-line: 0.875rem;
+  --skeleton-title: 1.75rem;
+  --skeleton-card: 9rem;
+  --duration-shimmer: 1400ms;
+  --duration-switch: 150ms;
+
+  /* Dashboard */
+  --card-min: 18rem;              /* narrowest child card before the grid wraps */
+  --sidebar-width: 20rem;
+  /* Breakpoints can't be variables (CSS doesn't allow var() in media queries): index.css uses
+     480px (phone) and 900px (dashboard gets a sidebar). */
+
+  /* Motion */
+  --duration-fade: 900ms;
+  --duration-enter: 1100ms;
+  --enter-stagger: 150ms;
+  --enter-offset: 12px;
 }

@@ -80,4 +80,42 @@ describe('apiClient', () => {
     expect(me.profileComplete).toBe(true)
     expect(fetchFn.mock.calls[0][1]).toMatchObject({ method: 'PUT' })
   })
+
+  describe('family', () => {
+    it('calls the family endpoints with the right method, path and body', async () => {
+      const child = { id: 'c1', nickname: 'Bean' }
+      const { api, fetchFn } = setup(
+        json(200, []), json(200, child), json(201, child), json(200, child), new Response(null, { status: 204 }),
+        json(200, { displayName: 'Ann', children: [] }), json(200, { groups: [], recentMoves: [] }),
+      )
+      const req = { nickname: 'Bean', birthYear: 2025, birthMonth: 3 }
+
+      await api.listChildren()
+      await api.getChild('c1')
+      await api.addChild(req)
+      await api.updateChild('c1', req)
+      await api.removeChild('c1')
+      await api.getDashboard()
+      await api.getGroups()
+
+      const calls = fetchFn.mock.calls.map(([url, init]) => [init!.method, String(url).replace('http://api.test/api/v1', '')])
+      expect(calls).toEqual([
+        ['GET', '/family/children'],
+        ['GET', '/family/children/c1'],
+        ['POST', '/family/children'],
+        ['PUT', '/family/children/c1'],
+        ['DELETE', '/family/children/c1'],
+        ['GET', '/family/dashboard'],
+        ['GET', '/family/groups'],
+      ])
+      expect(JSON.parse(fetchFn.mock.calls[2][1]!.body as string)).toEqual(req)
+      expect(fetchFn.mock.calls.every(([, init]) => init!.credentials === 'include')).toBe(true)
+    })
+
+    it('turns a 404 into ApiError child_not_found', async () => {
+      const { api } = setup(json(404, { title: 'child_not_found', detail: 'Child not found.' }, 'application/problem+json'))
+
+      expect(await api.getChild('nope').catch((e) => e)).toMatchObject({ status: 404, title: 'child_not_found' })
+    })
+  })
 })
