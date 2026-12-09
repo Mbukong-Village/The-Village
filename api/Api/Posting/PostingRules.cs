@@ -11,6 +11,7 @@ public enum PostingError
     AccountSuspended, EmailUnverified, HouseRulesNotAccepted, HouseRulesOutdated,
     NotAuthor, NotModerator, BodyEmpty, BodyTooLong, ContentBlocked, PersonalDetailsWarning,
     PostLocked, PostAwaitingReview, CannotBlockSelf, RateLimited,
+    PostRejected, NotAwaitingReview, ChangedDuringReview, CannotReviewOwn, ReasonTooLong, CannotBlockTeam,
 }
 
 // What screening means for a save: publish, hold for a Moderator, refuse, or ask the author to
@@ -53,13 +54,38 @@ public static partial class PostingRules
         !deleted && !authorHidden && (status == ContentStatus.Published || authorId == readerId);
 
     public static PostingError? CanComment(bool locked, ContentStatus postStatus) =>
-        locked ? PostingError.PostLocked
-        : postStatus == ContentStatus.Pending ? PostingError.PostAwaitingReview
+        locked ? PostingError.PostLocked : NotPublished(postStatus);
+
+    // Likes: a post awaiting review or rejected can't be liked (only its author can see it). Locked posts can.
+    public static PostingError? CanLike(ContentStatus postStatus) => NotPublished(postStatus);
+
+    private static PostingError? NotPublished(ContentStatus status) => status switch
+    {
+        ContentStatus.Pending => PostingError.PostAwaitingReview,
+        ContentStatus.Rejected => PostingError.PostRejected,
+        _ => null,
+    };
+
+    // Approving or rejecting a post: Moderators and Admins only, never their own post, only while it
+    // waits for review, and only the version they saw (its SubmittedAt), so an edit made meanwhile
+    // goes back to the queue instead of being decided unseen.
+    public static PostingError? CanReview(
+        bool isModerator, Guid reviewerId, Guid authorId, ContentStatus status, bool deleted,
+        DateTimeOffset? submittedAt, DateTimeOffset seenSubmittedAt) =>
+        !isModerator ? PostingError.NotModerator
+        : deleted ? PostingError.PostNotFound
+        : reviewerId == authorId ? PostingError.CannotReviewOwn
+        : status != ContentStatus.Pending ? PostingError.NotAwaitingReview
+        : submittedAt != seenSubmittedAt ? PostingError.ChangedDuringReview
         : null;
 
-    // Likes: a post awaiting review can't be liked (only its author can see it). Locked posts can.
-    public static PostingError? CanLike(ContentStatus postStatus) =>
-        postStatus == ContentStatus.Pending ? PostingError.PostAwaitingReview : null;
+    // A rejection reason is optional, plain text, up to 500 characters; blank means none.
+    public static CleanedText CleanReason(string? reason)
+    {
+        if (string.IsNullOrWhiteSpace(reason)) return new CleanedText(null, null);
+        var cleaned = Clean(reason, Post.MaxRejectionReasonLength);
+        return cleaned.Error == PostingError.BodyTooLong ? new CleanedText(null, PostingError.ReasonTooLong) : cleaned;
+    }
 
     public static PostingError? CanChange(Guid userId, Guid authorId) => userId == authorId ? null : PostingError.NotAuthor;
 
@@ -71,10 +97,14 @@ public static partial class PostingRules
         : result.Verdict == ScreeningVerdict.Flagged ? new(ScreenAction.HoldForReview, [])
         : new(ScreenAction.Publish, []);
 
-    // A new item is Published or Pending. An edit that is flagged goes to Pending; an edit that
-    // passes leaves the status alone, so editing can't take an item out of review.
-    public static ContentStatus StatusFor(ScreenAction action, ContentStatus? current = null) =>
-        action == ScreenAction.HoldForReview ? ContentStatus.Pending : current ?? ContentStatus.Published;
+    // What a save leads to. Pending when screening flags it, when every post is reviewed (reviewAll:
+    // new posts and edits alike, so an approved post can't be changed unseen), or when a rejected
+    // item is edited (it goes back for review). Otherwise a new item is Published and an edit keeps
+    // its status, so editing can't take an item out of review. Comments never pass reviewAll.
+    public static ContentStatus StatusFor(ScreenAction action, ContentStatus? current = null, bool reviewAll = false) =>
+        action == ScreenAction.HoldForReview || reviewAll || current == ContentStatus.Rejected
+            ? ContentStatus.Pending
+            : current ?? ContentStatus.Published;
 
     // Plain text only: line endings become \n, HTML tags and comments are removed (never stored or
     // returned), control characters other than newline and tab are dropped, and the result is

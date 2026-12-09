@@ -49,16 +49,23 @@ export interface Me {
 
 // Mirrors the API's problem+json errors: `title` is a machine code (e.g. invalid_credentials),
 // `fieldErrors` holds validation messages keyed by field or Identity error code.
+// `extras` keeps any other problem fields, such as communityId (NotAMember), personalDetails
+// (PersonalDetailsWarning) and retryAfterSeconds (RateLimited).
 export class ApiError extends Error {
   readonly status: number
   readonly title: string
   readonly fieldErrors: Record<string, string[]>
+  readonly extras: Record<string, unknown>
 
-  constructor(status: number, title: string, detail?: string, fieldErrors: Record<string, string[]> = {}) {
+  constructor(
+    status: number, title: string, detail?: string, fieldErrors: Record<string, string[]> = {},
+    extras: Record<string, unknown> = {},
+  ) {
     super(detail ?? title)
     this.status = status
     this.title = title
     this.fieldErrors = fieldErrors
+    this.extras = extras
   }
 }
 
@@ -167,4 +174,105 @@ export interface CommunityPage {
   pageSize: number
   total: number
   items: Community[]
+}
+
+// Posts (Sprint 4: /communities/{id}/posts, /posts/{id}). Text is plain text: render it as text,
+// never as HTML. The author is shown by display name only.
+
+export interface PublicProfile {
+  displayName: string
+}
+
+export interface Post {
+  id: string
+  communityId: string
+  author: PublicProfile
+  body: string
+  createdAt: string
+  editedAt: string | null // set: show "Edited"
+  likeCount: number
+  commentCount: number
+  isLiked: boolean
+  isMine: boolean
+  isPending: boolean // awaiting review: only its author sees it
+  isLocked: boolean
+  isRejected: boolean // a moderator turned it down ("Not approved"): only its author sees it
+  rejectionReason: string | null // only ever sent to the author
+  isTeam: boolean // written by the Community Team (an Admin): shown with a badge, can't be blocked
+}
+
+// The review queue (Moderators and Admins: /moderation/posts).
+export interface ReviewItem {
+  id: string
+  communityId: string
+  communityName: string
+  author: PublicProfile
+  body: string
+  createdAt: string
+  editedAt: string | null
+  submittedAt: string // the version under review: send it back with the decision
+  flaggedByScreening: boolean
+}
+
+export interface ReviewQueue {
+  items: ReviewItem[] // oldest first
+  nextCursor: string | null
+}
+
+export interface ReviewDecision {
+  postId: string
+  status: 'published' | 'rejected'
+}
+
+export interface PostPage {
+  items: Post[]
+  nextCursor: string | null // pass back for the next 20
+}
+
+/** confirmed: post even though personal details were found (after PersonalDetailsWarning). */
+export interface PostRequest {
+  body: string
+  confirmed?: boolean
+}
+
+export interface Comment {
+  id: string
+  postId: string
+  author: PublicProfile
+  body: string
+  createdAt: string
+  editedAt: string | null
+  likeCount: number
+  isLiked: boolean
+  isMine: boolean
+  isPending: boolean // awaiting review: only its author sees it
+}
+
+export interface CommentPage {
+  items: Comment[] // oldest first
+  nextCursor: string | null // pass back for the next 50
+}
+
+/** After a like or unlike: the new count, and whether I like it now. */
+export interface PostLike {
+  postId: string
+  likeCount: number
+  isLiked: boolean
+}
+
+export interface CommentLike {
+  commentId: string
+  likeCount: number
+  isLiked: boolean
+}
+
+export type PersonalDetail = 'PhoneNumber' | 'EmailAddress' | 'StreetAddress'
+
+export type ReportReason = 'harmful' | 'harassment' | 'spam' | 'personal_info' | 'other'
+
+export interface HouseRules {
+  version: number
+  text: string
+  publishedAt: string
+  acceptedByMe: boolean
 }

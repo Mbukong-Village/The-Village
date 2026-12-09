@@ -238,4 +238,55 @@ public class PostingRulesTests
         Assert.Equal(codes.Count, codes.Distinct().Count());
         Assert.Equal("PersonalDetailsWarning", PostingRules.Code(PostingError.PersonalDetailsWarning));
     }
+
+    // ---- Review before publishing ----
+
+    [Fact]
+    public void ReviewAll_HoldsEveryNewPost_AndEveryEdit_EvenOfAnApprovedOne()
+    {
+        Assert.Equal(ContentStatus.Pending, PostingRules.StatusFor(ScreenAction.Publish, reviewAll: true));
+        Assert.Equal(ContentStatus.Pending, PostingRules.StatusFor(ScreenAction.Publish, ContentStatus.Published, reviewAll: true));
+        Assert.Equal(ContentStatus.Pending, PostingRules.StatusFor(ScreenAction.HoldForReview, reviewAll: true));
+    }
+
+    [Fact]
+    public void EditingARejectedItem_SendsItBackForReview_WithOrWithoutReviewAll()
+    {
+        Assert.Equal(ContentStatus.Pending, PostingRules.StatusFor(ScreenAction.Publish, ContentStatus.Rejected));
+        Assert.Equal(ContentStatus.Pending, PostingRules.StatusFor(ScreenAction.Publish, ContentStatus.Rejected, reviewAll: true));
+    }
+
+    [Fact]
+    public void RejectedPosts_TakeNoCommentsOrLikes()
+    {
+        Assert.Equal(PostingError.PostRejected, PostingRules.CanComment(locked: false, ContentStatus.Rejected));
+        Assert.Equal(PostingError.PostRejected, PostingRules.CanLike(ContentStatus.Rejected));
+    }
+
+    private static readonly DateTimeOffset Seen = new(2026, 12, 9, 10, 0, 0, TimeSpan.Zero);
+
+    private static PostingError? Review(bool moderator = true, Guid? author = null, ContentStatus status = ContentStatus.Pending,
+        bool deleted = false, DateTimeOffset? submitted = null, DateTimeOffset? seen = null) =>
+        PostingRules.CanReview(moderator, Me, author ?? Other, status, deleted, submitted ?? Seen, seen ?? Seen);
+
+    [Fact]
+    public void Review_IsForModerators_OnPendingPostsOfOthers_AtTheVersionSeen()
+    {
+        Assert.Null(Review());
+        Assert.Equal(PostingError.NotModerator, Review(moderator: false));
+        Assert.Equal(PostingError.PostNotFound, Review(deleted: true));
+        Assert.Equal(PostingError.CannotReviewOwn, Review(author: Me));
+        Assert.Equal(PostingError.NotAwaitingReview, Review(status: ContentStatus.Published));
+        Assert.Equal(PostingError.NotAwaitingReview, Review(status: ContentStatus.Rejected));
+        Assert.Equal(PostingError.ChangedDuringReview, Review(submitted: Seen.AddSeconds(5)));
+    }
+
+    [Fact]
+    public void RejectionReason_IsOptionalPlainText_UpTo500Characters()
+    {
+        Assert.Equal(new CleanedText(null, null), PostingRules.CleanReason("   "));
+        Assert.Equal("Off topic", PostingRules.CleanReason("  <b>Off topic</b> ").Text);
+        Assert.Equal(PostingError.ReasonTooLong, PostingRules.CleanReason(new string('a', 501)).Error);
+        Assert.Equal(500, PostingRules.CleanReason(new string('a', 500)).Text!.Length);
+    }
 }

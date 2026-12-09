@@ -12,6 +12,8 @@ export interface AuthApi {
   getMe(): Promise<Me | null>
   updateProfile(req: UpdateProfileRequest): Promise<Me>
   forgotPassword(email: string): Promise<void>
+  /** Emails the signed-in user a new verification link. (API endpoint still to build, SPEC.md Sprint 4.) */
+  resendVerification(): Promise<void>
   resetPassword(email: string, token: string, newPassword: string): Promise<void>
 }
 

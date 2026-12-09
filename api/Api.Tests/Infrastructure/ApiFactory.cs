@@ -51,6 +51,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         // Tests run the cohort job themselves.
         builder.UseSetting("Cohorts:ScheduleEnabled", "false");
         builder.UseSetting("Posting:PurgeScheduleEnabled", "false");
+        // Most tests publish at once; ReviewTests turn review back on.
+        builder.UseSetting("Posting:ReviewAllPosts", "false");
         // Most tests cover the strict path (verify, then log in); OpenSignupTests turns verification off.
         builder.UseSetting("Auth:RequireEmailVerification", "true");
 

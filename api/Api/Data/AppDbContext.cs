@@ -31,6 +31,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<HouseRulesAcceptance> HouseRulesAcceptances => Set<HouseRulesAcceptance>();
     public DbSet<UserBlock> UserBlocks => Set<UserBlock>();
     public DbSet<ContentReport> ContentReports => Set<ContentReport>();
+    public DbSet<AuditEntry> AuditLog => Set<AuditEntry>();
 
     // Fixed IDs and stamps so the seed data is identical in every migration.
     private static readonly Role[] SeedRoles =
@@ -209,6 +210,19 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         });
 
         ConfigurePosting(b);
+
+        b.Entity<AuditEntry>(e =>
+        {
+            e.ToTable("audit_log");
+            e.Property(a => a.Action).HasMaxLength(64);
+            e.Property(a => a.TargetType).HasMaxLength(32);
+            e.Property(a => a.Details).HasColumnType("jsonb");
+            e.HasIndex(a => a.CreatedAt);
+            e.HasIndex(a => new { a.TargetType, a.TargetId });
+            e.HasIndex(a => a.ActorId);
+            // The log outlives the people in it: a deleted account leaves its entries, without the actor.
+            e.HasOne(a => a.Actor).WithMany().HasForeignKey(a => a.ActorId).OnDelete(DeleteBehavior.SetNull);
+        });
     }
 
     private static void ConfigurePosting(ModelBuilder b)
@@ -226,6 +240,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             // The feed: a community's posts that aren't deleted, newest first.
             e.HasIndex(p => new { p.CommunityId, p.CreatedAt, p.Id }, "ix_posts_feed").HasDatabaseName("ix_posts_feed")
                 .IsDescending(false, true, true).HasFilter("deleted_at IS NULL");
+            // The review queue: posts waiting for a Moderator, oldest first.
+            e.Property(p => p.RejectionReason).HasMaxLength(Post.MaxRejectionReasonLength);
+            e.HasIndex(p => new { p.SubmittedAt, p.Id }, "ix_posts_review_queue").HasDatabaseName("ix_posts_review_queue")
+                .HasFilter("status = 'Pending' AND deleted_at IS NULL");
             // The daily purge looks up deleted posts.
             e.HasIndex(p => p.DeletedAt, "ix_posts_deleted").HasDatabaseName("ix_posts_deleted").HasFilter("deleted_at IS NOT NULL");
             e.HasIndex(p => p.AuthorId);

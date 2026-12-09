@@ -64,6 +64,7 @@ public static class AuthSetup
         services.AddAuthorizationBuilder()
             .AddPolicy(Policies.AdminOnly, p => p.RequireRole(Role.Admin))
             .AddPolicy(Policies.ParentOnly, p => p.RequireRole(Role.Parent))
+            .AddPolicy(Policies.ModeratorOnly, p => p.RequireRole(Role.Moderator, Role.Admin))
             .AddPolicy(Policies.CommunityMember, p => p.RequireRole(Role.Parent, Role.Mentor, Role.Specialist, Role.Moderator, Role.Admin));
         services.AddScoped<AdminRoster>();
 

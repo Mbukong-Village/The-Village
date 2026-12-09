@@ -29,15 +29,6 @@ describe('Community Detail', () => {
     expect(document.body.textContent).not.toMatch(/demo@village\.test|Dana/)
   })
 
-  it('has a clearly marked empty panel for Sprint 4 posts', async () => {
-    await signInDemo()
-    renderApp(`/communities/${SLEEP}`)
-
-    const posts = await screen.findByRole('region', { name: 'Posts' })
-    expect(posts).toHaveTextContent('Coming in Sprint 4')
-    expect(within(posts).queryByRole('listitem')).not.toBeInTheDocument()
-  })
-
   it('joins at once and counts the new member', async () => {
     await signInDemo()
     const { user } = renderApp(`/communities/${SLEEP}`)

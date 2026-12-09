@@ -14,6 +14,8 @@ public class PostingSettings
     // Runs the purge inside the API every day at PurgeRunAtUtc. Off in tests, or when another host runs it.
     public bool PurgeScheduleEnabled { get; set; } = true;
     public TimeOnly PurgeRunAtUtc { get; set; } = new(3, 0);
+    // Every new or edited post waits for a Moderator before anyone else sees it. Comments never do.
+    public bool ReviewAllPosts { get; set; } = true;
 }
 
 public record PurgeResult(int Posts, int Comments);

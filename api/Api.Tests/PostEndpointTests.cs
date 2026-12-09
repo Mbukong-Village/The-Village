@@ -73,7 +73,7 @@ public class PostEndpointTests(ApiFactory factory)
         var post = await res.JsonAsync();
         Assert.Equal($"/api/v1/posts/{post.GetProperty("id").GetGuid()}", res.Headers.Location?.OriginalString);
         Assert.Equal(
-            ["id", "communityId", "author", "body", "createdAt", "editedAt", "likeCount", "commentCount", "isLiked", "isMine", "isPending", "isLocked"],
+            ["id", "communityId", "author", "body", "createdAt", "editedAt", "likeCount", "commentCount", "isLiked", "isMine", "isPending", "isLocked", "isRejected", "rejectionReason", "isTeam"],
             post.EnumerateObject().Select(p => p.Name));
         Assert.Equal(["displayName"], post.GetProperty("author").EnumerateObject().Select(p => p.Name));
         Assert.Equal("Alice", post.GetProperty("author").GetProperty("displayName").GetString());

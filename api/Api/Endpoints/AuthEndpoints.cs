@@ -2,6 +2,7 @@ using System.Text;
 using Api.Auth;
 using Api.Data;
 using Api.Data.Entities;
+using Api.Posting;
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
@@ -172,7 +173,7 @@ public static class AuthEndpoints
         IOptions<AuthSettings> auth)
     {
         var user = await users.FindByEmailAsync(req.Email);
-        if (user is not null && (!auth.Value.RequireEmailVerification || await users.IsEmailConfirmedAsync(user)))
+        if (user is not null && user.Id != TeamAccount.Id && (!auth.Value.RequireEmailVerification || await users.IsEmailConfirmedAsync(user)))
         {
             var token = Encode(await users.GeneratePasswordResetTokenAsync(user));
             var link = $"{app.Value.WebBaseUrl}/reset-password?email={Uri.EscapeDataString(user.Email!)}&token={token}";

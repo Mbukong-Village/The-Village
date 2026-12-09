@@ -1,3 +1,4 @@
+using Api.Audit;
 using Api.Auth;
 using Api.Cohorts;
 using Api.Data;
@@ -23,9 +24,16 @@ public static class CohortEndpoints
         return api;
     }
 
-    // POST /admin/cohorts/reconcile: runs the daily job now. Returns counts only.
-    private static async Task<IResult> RunReconcile(ICohortReconcileJob job, CancellationToken ct) =>
-        TypedResults.Ok(await job.RunAsync(ct));
+    // POST /admin/cohorts/reconcile: runs the daily job now. Returns counts only, and audits who ran it.
+    private static async Task<IResult> RunReconcile(
+        ICohortReconcileJob job, HttpContext ctx, UserManager<User> users, AppDbContext db, AuditLog audit, CancellationToken ct)
+    {
+        var result = await job.RunAsync(ct);
+        var actorId = Guid.TryParse(users.GetUserId(ctx.User), out var id) ? id : (Guid?)null;
+        audit.Record(actorId, AuditActions.CohortsReconcileRun, details: new { result.Families, result.Moves, result.Failed });
+        await db.SaveChangesAsync(ct);
+        return TypedResults.Ok(result);
+    }
 
     // GET /family/groups: current groups, and moves in the last 30 days.
     private static async Task<IResult> GetGroups(

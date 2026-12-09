@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209003128_Posting";
+    public override string LastMigrationId => "20261209023425_TeamAccount";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -28,6 +28,56 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
         NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+        modelBuilder.Entity("Api.Data.Entities.AuditEntry", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("Action")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("action");
+
+                b.Property<Guid?>("ActorId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("actor_id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Details")
+                    .IsRequired()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("details");
+
+                b.Property<Guid?>("TargetId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("target_id");
+
+                b.Property<string>("TargetType")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("target_type");
+
+                b.HasKey("Id")
+                    .HasName("pk_audit_log");
+
+                b.HasIndex("ActorId")
+                    .HasDatabaseName("ix_audit_log_actor_id");
+
+                b.HasIndex("CreatedAt")
+                    .HasDatabaseName("ix_audit_log_created_at");
+
+                b.HasIndex("TargetType", "TargetId")
+                    .HasDatabaseName("ix_audit_log_target_type_target_id");
+
+                b.ToTable("audit_log");
+            });
 
         modelBuilder.Entity("Api.Data.Entities.Child", b =>
             {
@@ -1026,6 +1076,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("edited_at");
 
+                b.Property<bool>("FlaggedByScreening")
+                    .HasColumnType("boolean")
+                    .HasColumnName("flagged_by_screening");
+
                 b.Property<int>("LikeCount")
                     .HasColumnType("integer")
                     .HasColumnName("like_count");
@@ -1034,11 +1088,28 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("locked_at");
 
+                b.Property<string>("RejectionReason")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("rejection_reason");
+
+                b.Property<DateTimeOffset?>("ReviewedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("reviewed_at");
+
+                b.Property<Guid?>("ReviewedById")
+                    .HasColumnType("uuid")
+                    .HasColumnName("reviewed_by_id");
+
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasMaxLength(20)
                     .HasColumnType("character varying(20)")
                     .HasColumnName("status");
+
+                b.Property<DateTimeOffset?>("SubmittedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("submitted_at");
 
                 b.Property<uint>("xmin")
                     .IsConcurrencyToken()
@@ -1060,6 +1131,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsDescending(false, true, true)
                     .HasDatabaseName("ix_posts_feed")
                     .HasFilter("deleted_at IS NULL");
+
+                b.HasIndex(new[] { "SubmittedAt", "Id" }, "ix_posts_review_queue")
+                    .HasDatabaseName("ix_posts_review_queue")
+                    .HasFilter("status = 'Pending' AND deleted_at IS NULL");
 
                 b.ToTable("posts", t =>
                     {
@@ -1663,6 +1738,17 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasName("pk_user_tokens");
 
                 b.ToTable("user_tokens");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.AuditEntry", b =>
+            {
+                b.HasOne("Api.Data.Entities.User", "Actor")
+                    .WithMany()
+                    .HasForeignKey("ActorId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_audit_log_users_actor_id");
+
+                b.Navigation("Actor");
             });
 
         modelBuilder.Entity("Api.Data.Entities.Child", b =>

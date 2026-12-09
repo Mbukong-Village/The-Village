@@ -2,7 +2,7 @@
 
 Will host the source code for everything the Village.
 
-Monorepo for The Village App. Built so far: Sprint 1 (sign-up, login and user management), Sprint 2 (family profiles, the journey engine and monthly groups) and most of Sprint 3 (communities: browse, search, join and leave; the Admin tools are still to come). See `SPEC.md` for what we're building, `DECISIONS.md` for why it's built this way, and `mvp.md` for the sprint plan.
+Monorepo for The Village App. Built so far: Sprint 1 (sign-up, login and user management), Sprint 2 (family profiles, the journey engine and monthly groups), most of Sprint 3 (communities: browse, search, join and leave; the Admin tools are still to come) and part of Sprint 4 (posting: the feed and posts work end to end, review before publishing and the audit log are in the API, and comments, likes, house rules, report and block are built in the web app but still need their API endpoints). See `SPEC.md` for what we're building, `DECISIONS.md` for why it's built this way, and `mvp.md` for the sprint plan.
 
 | Folder | What |
 |--------|------|
@@ -78,8 +78,50 @@ Open **http://localhost:5173**.
 
 1. Click **Communities** in the top bar. **My communities** lists the ones you're in, Monthly first.
 2. **Discover** lists every community, with search, type and age filters, and "Suggested for you" (Topic communities for your children's ages). Every month is listed, but only your child's own month can be joined.
-3. Click a community's name for its page: Join or Leave (Leave asks first), and an empty Posts panel that arrives in Sprint 4. Leaving a Monthly community means the app won't add you back; you can rejoin while your child is that age.
+3. Click a community's name for its page: Join or Leave (Leave asks first), and its posts (see **Try posting** below). Leaving a Monthly community means the app won't add you back; you can rejoin while your child is that age.
 4. The eight Topic communities have placeholder descriptions until the content team replaces them in `api/Api/Data/CommunitySeed.cs`.
+
+**Try posting** (members of a community)
+
+The feed and posts work against the API, but two things stand in the way of a new account for now:
+- **Email verification is off,** so new accounts count as unverified and can't post.
+- **The house-rules endpoints aren't built,** so the composer can't ask you to agree.
+
+Until both are fixed (SPEC.md Sprint 4, Q1 and the endpoint table), mark your account ready by hand:
+
+```sh
+docker exec -it village-db psql -U village -d village -c "
+  UPDATE users SET email_confirmed = true, email_verified_at = now() WHERE email = 'you@example.com';
+  INSERT INTO house_rules_acceptances (user_id, version, accepted_at)
+    SELECT id, 1, now() FROM users WHERE email = 'you@example.com' ON CONFLICT DO NOTHING;"
+```
+
+Then log in again, open a community you've joined, and write a post (up to 2,000 characters; plain text only).
+
+- **New posts wait for review.** Only you see them, marked "Awaiting review", until a Moderator approves them (`Posting:ReviewAllPosts`, on by default; see section 6). Editing an approved post sends it back for review. To see posts go up straight away while developing, start the API with `Posting__ReviewAllPosts=false`.
+- **Personal details:** a phone number, email address or street address in a post asks "Share personal details?" first. Some words are refused, and some hold a post for review even with review off: the lists are `Screening:BlockedTerms` and `FlaggedTerms` in `appsettings.json`.
+- **Limit:** 5 posts an hour per person.
+- **Still to come:** the comment count on each card opens the post's page. Comments, likes, Report, Block and the house-rules dialog appear on these pages but **fail against the real API** until their endpoints are built; they work in the web tests, which use the in-browser stand-in. Share works.
+
+**Review posts as a Moderator.** There's no review screen yet; use the API.
+1. As an Admin (below), find the person's id with `GET /api/v1/users`.
+2. Make them a Moderator with `PUT /api/v1/users/{id}/roles` and the body `["Moderator"]`. This replaces their other roles except Admin, so include `"Parent"` if they should keep it.
+3. Log in as the Moderator (or as an Admin, who can review too), list the waiting posts, and approve or reject one, sending back the `submittedAt` the list gave:
+
+```sh
+curl -c /tmp/mod.txt -H 'Content-Type: application/json' -d '{"email":"mod@example.com","password":"…"}' 'http://localhost:5190/api/v1/auth/login?useCookies=true'
+curl -b /tmp/mod.txt http://localhost:5190/api/v1/moderation/posts
+curl -b /tmp/mod.txt -H 'Content-Type: application/json' -d '{"submittedAt":"<from the list>"}' http://localhost:5190/api/v1/moderation/posts/<postId>/approve
+curl -b /tmp/mod.txt -H 'Content-Type: application/json' -d '{"submittedAt":"<from the list>","reason":"Off topic"}' http://localhost:5190/api/v1/moderation/posts/<postId>/reject
+```
+
+Moderators can't review their own posts. If the writer edited the post since the list was loaded, the decision is refused (`ChangedDuringReview`): list again and review the new version.
+
+**Audit log.** Role changes, manual reconcile runs, and post approvals and rejections are recorded in the `audit_log` table, with who, what, to what and when, and no personal details. There's no screen for it yet:
+
+```sh
+docker exec -it village-db psql -U village -d village -c "SELECT created_at, action, target_type, target_id, details FROM audit_log ORDER BY created_at DESC LIMIT 20;"
+```
 
 After pulling new code, run `cd api && dotnet ef database update --project Api` again if there are new migrations.
 
@@ -100,17 +142,17 @@ curl -b /tmp/admin.txt -X POST http://localhost:5190/api/v1/admin/cohorts/reconc
 
 ## 4. Run the tests
 
-**API tests.** These need the Docker engine running (`colima start`). Each run starts its own throwaway Postgres, so your local data is never touched.
+**API tests** (335 at the last run). These need the Docker engine running (`colima start`). Each run starts its own throwaway Postgres, so your local data is never touched. Most tests run with `Posting:ReviewAllPosts` off so posts publish at once; `PostReviewTests` turns it on.
 
 ```sh
 cd api
 dotnet test Api.slnx                                                   # all
 dotnet test Api.slnx --filter "FullyQualifiedName~AuthorizationTests"  # one class
 dotnet test Api.slnx --filter "FullyQualifiedName~Parent_WithCookie_CannotListUsers"  # one test
-dotnet test Api.slnx --filter "FullyQualifiedName~CohortPlannerTests|FullyQualifiedName~AgeCalculationEngineTests"  # unit tests only (no Docker needed)
+dotnet test Api.slnx --filter "FullyQualifiedName~CohortPlannerTests|FullyQualifiedName~AgeCalculationEngineTests|FullyQualifiedName~PostingRulesTests|FullyQualifiedName~ContentScreeningTests"  # unit tests only (no Docker needed)
 ```
 
-**Web tests.** These don't need the API: they use an in-browser stub.
+**Web tests** (269 at the last run). These don't need the API: they use an in-browser stand-in for it, which follows the API's rules. For posting it also covers the endpoints the API doesn't have yet (`web/src/api/stubPostApi.ts`).
 
 ```sh
 cd web
@@ -139,6 +181,10 @@ docker exec -it village-db psql -U village -d village                        # S
 | API (database, CORS, token lifetimes, rate limits, Admins) | `api/Api/appsettings.json` and `appsettings.Development.json`. Override with environment variables such as `Admin__Emails__0=…` (listed in `.env.example`). The API doesn't read `.env`. |
 | Email verification (`Auth:RequireEmailVerification`, default `false` in `appsettings.json`: new accounts are active at once; `true` sends a verify link first). Admin-list emails always verify. | `api/Api/appsettings.json`; override with `Auth__RequireEmailVerification=true`. |
 | Join and leave limit (`RateLimits:MembershipChangesPerMinute` = 30, per user) | `api/Api/appsettings.json`; override with `RateLimits__MembershipChangesPerMinute=…`. |
+| Posting limits, per user per hour: `RateLimits:PostsPerHour` = 5, `CommentsPerHour` = 30, `LikesPerHour` = 120 (the likes limit takes effect once the like endpoints exist) | `api/Api/appsettings.json`; override with `RateLimits__PostsPerHour=…` etc. |
+| Review before publishing (`Posting:ReviewAllPosts`, default `true`: every new or edited post waits for a Moderator; comments never do) | `api/Api/appsettings.json`; override with `Posting__ReviewAllPosts=false`. |
+| Deleted posts and comments (`Posting:RetentionDays` = 30, then removed unless reported; `Posting:PurgeScheduleEnabled`, `Posting:PurgeRunAtUtc` = 03:00) | `api/Api/appsettings.json`; override with `Posting__RetentionDays=…` etc. |
+| Screening word lists (`Screening:BlockedTerms` are refused; `Screening:FlaggedTerms` hold a post or comment for review). A stand-in until a real content-safety service replaces it. | `api/Api/appsettings.json`; override with `Screening__BlockedTerms__0=…` etc. |
 | Monthly groups (`Cohorts:HighestMonth` = 35, the last "Month N" group; `Cohorts:ScheduleEnabled`, `Cohorts:RunAtUtc` = 02:00, `Cohorts:BatchSize`) | `api/Api/appsettings.json`; override with `Cohorts__HighestMonth=…` etc. Turn the schedule off when another host (e.g. an Azure Functions timer) runs the job. |
 | Web app's API address | `VITE_API_BASE_URL` in the repo-root `.env`. If it's missing, the page says "The Village isn't configured". |
 | Local database password | `POSTGRES_PASSWORD` in `.env` (default `village_dev`, local only). |
@@ -154,3 +200,8 @@ docker exec -it village-db psql -U village -d village                        # S
 | Can't stay logged in on Safari | Locally the API sends a Secure cookie over plain http; Chrome and Firefox accept that, but Safari may not. Use Chrome or Firefox for local development. |
 | The page says "We can't reach The Village" | The API isn't running or can't be reached. Start it (section 3) and click **Try again**. |
 | `429 Too Many Requests` while testing by hand | The rate limits are per IP (login 10/minute, register 5/hour), and join or leave is 30/minute per user. Wait, or restart the API to reset them. |
+| "You've posted a lot in the last hour" | Posts (5/hour) and comments (30/hour) are counted from the database, so restarting doesn't reset them. Wait, or raise `RateLimits__PostsPerHour`. |
+| "Verify your email address to post" | Email verification is off, so new accounts are unverified. Mark yours verified with the SQL under **Try posting** (section 3). |
+| "We couldn't load the house rules" | The house-rules endpoints aren't built yet. Accept them with the SQL under **Try posting** (section 3). |
+| Other people can't see my post | It's waiting for review ("Awaiting review"). A Moderator approves it (section 3), or start the API with `Posting__ReviewAllPosts=false`. |
+| Comments, likes, Report or Block fail with an error | Their API endpoints aren't built yet (SPEC.md Sprint 4). They work in the web tests only. |

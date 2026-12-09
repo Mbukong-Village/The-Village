@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Api.Audit;
 using Api.Auth;
 using Api.Data;
 using Api.Data.Entities;
@@ -57,7 +58,7 @@ public static class AdminUserEndpoints
 
     // PUT /users/{id}/roles  body: ["Parent","Specialist"]. Replaces every role except Admin, which is config-only.
     private static async Task<IResult> ReplaceRoles(
-        Guid id, string[] roles, ClaimsPrincipal caller, UserManager<User> users, AppDbContext db)
+        Guid id, string[] roles, ClaimsPrincipal caller, UserManager<User> users, AppDbContext db, AuditLog audit)
     {
         var all = await db.Roles.ToDictionaryAsync(r => r.Name!, r => r.Id, StringComparer.OrdinalIgnoreCase);
         var unknown = roles.Where(r => !all.ContainsKey(r)).ToList();
@@ -91,6 +92,19 @@ public static class AdminUserEndpoints
             r.Status = RoleRequestStatus.Approved;
             r.ReviewedBy = callerId;
             r.ReviewedAt = now;
+        }
+
+        // Audited only when something changed; saved with the change itself.
+        var removedIds = current.Where(ur => !wanted.Contains(ur.RoleId)).Select(ur => ur.RoleId).ToList();
+        if (newRoleIds.Count > 0 || removedIds.Count > 0)
+        {
+            var names = all.ToDictionary(kv => kv.Value, kv => kv.Key);
+            audit.Record(callerId, AuditActions.UserRolesChanged, "user", id, new
+            {
+                added = newRoleIds.Select(r => names[r]).Order().ToArray(),
+                removed = removedIds.Select(r => names[r]).Order().ToArray(),
+                approvedRequests = requests.Count,
+            });
         }
 
         await db.SaveChangesAsync();

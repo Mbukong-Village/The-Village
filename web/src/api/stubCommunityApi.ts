@@ -164,6 +164,17 @@ function change(id: string, apply: (c: CatalogEntry, v: Viewer, row: Row | undef
   return toCommunity(c, v)
 }
 
+/** For the posts stub: whether the signed-in user can see a community, is a member, and if it's archived. */
+export function stubCommunityAccess(id: string): { visible: boolean; member: boolean; archived: boolean } {
+  const v = viewer()
+  const c = CATALOG.find((x) => x.id === id && (v.isParent || x.kind === 'topic'))
+  return { visible: !!c, member: !!c && !!v.rows[id]?.current, archived: !!c?.archived }
+}
+
+/** For the posts stub: the name of an active (not archived) community, whoever is looking; null if none. */
+export const stubCommunityName = (id: string): string | null =>
+  CATALOG.find((c) => c.id === id && !c.archived)?.name ?? null
+
 export const stubCommunityApi: CommunityApi = {
   async browseCommunities(query: CommunityQuery): Promise<CommunityPage> {
     await wait()

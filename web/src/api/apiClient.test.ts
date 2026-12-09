@@ -149,4 +149,92 @@ describe('apiClient', () => {
       ['POST', 'http://api.test/api/v1/communities/a%20b/leave'],
     ])
   })
+
+  it('calls the post endpoints with the cursor and request body', async () => {
+    const page = { items: [], nextCursor: null }
+    const { api, fetchFn } = setup(json(200, page), json(201, { id: 'p1' }), new Response(null, { status: 204 }))
+
+    expect(await api.postFeed('c 1', 'a/b')).toEqual(page)
+    await api.createPost('c1', { body: 'hi', confirmed: true })
+    await api.deletePost('p1')
+
+    expect(fetchFn.mock.calls.map(([url, init]) => [init!.method, url])).toEqual([
+      ['GET', 'http://api.test/api/v1/communities/c%201/posts?cursor=a%2Fb'],
+      ['POST', 'http://api.test/api/v1/communities/c1/posts'],
+      ['DELETE', 'http://api.test/api/v1/posts/p1'],
+    ])
+    expect(JSON.parse(fetchFn.mock.calls[1][1]!.body as string)).toEqual({ body: 'hi', confirmed: true })
+  })
+
+  it('calls the comment, like, report and block endpoints', async () => {
+    const ok = () => json(200, {})
+    const { api, fetchFn } = setup(...Array.from({ length: 11 }, ok))
+
+    await api.comments('p 1', 'c/9')
+    await api.addComment('p1', { body: 'hi' })
+    await api.editComment('c1', { body: 'hi again' })
+    await api.deleteComment('c1')
+    await api.likePost('p1')
+    await api.unlikePost('p1')
+    await api.likeComment('c1')
+    await api.unlikeComment('c1')
+    await api.reportComment('c1', 'spam', 'ad')
+    await api.blockCommentAuthor('c1')
+    await api.resendVerification()
+
+    expect(fetchFn.mock.calls.map(([url, init]) => [init!.method, url])).toEqual([
+      ['GET', 'http://api.test/api/v1/posts/p%201/comments?cursor=c%2F9'],
+      ['POST', 'http://api.test/api/v1/posts/p1/comments'],
+      ['PUT', 'http://api.test/api/v1/comments/c1'],
+      ['DELETE', 'http://api.test/api/v1/comments/c1'],
+      ['PUT', 'http://api.test/api/v1/posts/p1/like'],
+      ['DELETE', 'http://api.test/api/v1/posts/p1/like'],
+      ['PUT', 'http://api.test/api/v1/comments/c1/like'],
+      ['DELETE', 'http://api.test/api/v1/comments/c1/like'],
+      ['POST', 'http://api.test/api/v1/comments/c1/report'],
+      ['POST', 'http://api.test/api/v1/comments/c1/block-author'],
+      ['POST', 'http://api.test/api/v1/auth/resend-verification'],
+    ])
+    expect(JSON.parse(fetchFn.mock.calls[8][1]!.body as string)).toEqual({ reason: 'spam', note: 'ad' })
+  })
+
+  it('calls the review queue and Community Team endpoints', async () => {
+    const ok = () => json(200, {})
+    const { api, fetchFn } = setup(...Array.from({ length: 5 }, ok))
+
+    await api.reviewQueue()
+    await api.reviewQueue('n/1')
+    await api.approvePost('p 1', '2026-12-09T10:00:00Z')
+    await api.rejectPost('p1', '2026-12-09T10:00:00Z', 'Not here')
+    await api.publishTeamPost('c 1', 'Welcome!')
+
+    expect(fetchFn.mock.calls.map(([url, init]) => [init!.method, url])).toEqual([
+      ['GET', 'http://api.test/api/v1/moderation/posts'],
+      ['GET', 'http://api.test/api/v1/moderation/posts?cursor=n%2F1'],
+      ['POST', 'http://api.test/api/v1/moderation/posts/p%201/approve'],
+      ['POST', 'http://api.test/api/v1/moderation/posts/p1/reject'],
+      ['POST', 'http://api.test/api/v1/admin/communities/c%201/team-posts'],
+    ])
+    const bodies = fetchFn.mock.calls.slice(2).map(([, init]) => JSON.parse(init!.body as string))
+    expect(bodies).toEqual([
+      { submittedAt: '2026-12-09T10:00:00Z' },
+      { submittedAt: '2026-12-09T10:00:00Z', reason: 'Not here' },
+      { body: 'Welcome!' },
+    ])
+  })
+
+  it('keeps extra problem fields such as communityId and personalDetails', async () => {
+    const problem = 'application/problem+json'
+    const { api } = setup(
+      json(403, { type: 'x', title: 'NotAMember', status: 403, detail: 'Join first.', communityId: 'c1', traceId: 't' }, problem),
+      json(422, { title: 'PersonalDetailsWarning', personalDetails: ['PhoneNumber'] }, problem),
+    )
+
+    const refusal = (p: Promise<unknown>) => p.then(() => { throw new Error('expected a refusal') }, (e: unknown) => e as ApiError)
+    const notMember = await refusal(api.getPost('p1'))
+    const details = await refusal(api.createPost('c1', { body: 'call 555-123-4567' }))
+
+    expect([notMember.title, notMember.extras]).toEqual(['NotAMember', { communityId: 'c1' }])
+    expect(details.extras).toEqual({ personalDetails: ['PhoneNumber'] })
+  })
 })

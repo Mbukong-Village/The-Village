@@ -55,7 +55,26 @@ function load(): StubDb {
 
 const save = (db: StubDb) => localStorage.setItem(KEY, JSON.stringify(db))
 
+/** A stub user's display name (as PublicProfile shows it), for the posts stub. */
+export function stubDisplayNameOf(userId: string): string | null {
+  const user = Object.values(load().users).find((u) => u.me.id === userId)
+  return user?.me.profile?.displayName?.trim() || null
+}
+
 /** The stub's signed-in user, for the other stub APIs. */
+let resent = 0
+/** For tests: how many times a new verification link was asked for. */
+export const stubResentCount = () => resent
+
+/** For tests: give a stub account roles (e.g. Moderator, Admin), as an Admin or the config would. */
+export function stubSetRoles(email: string, roles: string[]) {
+  const db = load()
+  const user = db.users[email.trim().toLowerCase()]
+  if (!user) throw new Error(`No stub user ${email}`)
+  user.me.roles = roles
+  save(db)
+}
+
 export function stubSignedInUser(): Me | null {
   const db = load()
   return db.sessionEmail ? (db.users[db.sessionEmail]?.me ?? null) : null
@@ -103,6 +122,12 @@ export const stubAuthApi: AuthApi = {
 
   async verifyEmail() {
     await wait() // stub accounts are verified when they're created
+  },
+
+  async resendVerification() {
+    await wait()
+    if (!stubSignedInUser()) throw new ApiError(401, 'unauthorized')
+    resent += 1 // nothing is emailed; tests read stubResentCount()
   },
 
   async login(email, password) {

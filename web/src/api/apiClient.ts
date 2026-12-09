@@ -1,9 +1,12 @@
 import type { AuthApi } from './authApi'
 import type { CommunityApi } from './communityApi'
 import type { FamilyApi } from './familyApi'
+import type { PostApi } from './postApi'
+import type { ModerationApi } from './moderationApi'
 import {
   ApiError, type Child, type ChildRequest, type Community, type CommunityPage, type CommunityQuery, type Dashboard, type FamilyGroups, type Me, type RegisterRequest,
-  type RegisterResult,  type UpdateProfileRequest,
+  type RegisterResult,  type UpdateProfileRequest, type HouseRules, type Post, type PostPage, type PostRequest,
+  type ReportReason, type Comment, type CommentLike, type CommentPage, type PostLike, type ReviewDecision, type ReviewQueue,
 } from './types'
 
 /*
@@ -14,7 +17,7 @@ import {
  */
 export function createApiClient(
   baseUrl: string, fetchFn: typeof fetch = (...args) => fetch(...args),
-): AuthApi & FamilyApi & CommunityApi {
+): AuthApi & FamilyApi & CommunityApi & PostApi & ModerationApi {
   const root = `${baseUrl.replace(/\/+$/, '')}/api/v1`
 
   async function request<T = void>(method: string, path: string, body?: unknown): Promise<T> {
@@ -44,6 +47,7 @@ export function createApiClient(
     },
     updateProfile: (req: UpdateProfileRequest) => request<Me>('PUT', '/users/me', req),
     forgotPassword: (email: string) => request('POST', '/auth/forgot-password', { email }),
+    resendVerification: () => request('POST', '/auth/resend-verification'),
     resetPassword: (email: string, token: string, newPassword: string) =>
       request('POST', '/auth/reset-password', { email, token, newPassword }),
 
@@ -61,6 +65,41 @@ export function createApiClient(
     getCommunity: (id: string) => request<Community>('GET', `/communities/${encodeURIComponent(id)}`),
     joinCommunity: (id: string) => request<Community>('POST', `/communities/${encodeURIComponent(id)}/join`),
     leaveCommunity: (id: string) => request<Community>('POST', `/communities/${encodeURIComponent(id)}/leave`),
+
+    postFeed: (communityId: string, cursor?: string | null) =>
+      request<PostPage>('GET', `/communities/${encodeURIComponent(communityId)}/posts${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
+    getPost: (id: string) => request<Post>('GET', `/posts/${encodeURIComponent(id)}`),
+    createPost: (communityId: string, req: PostRequest) =>
+      request<Post>('POST', `/communities/${encodeURIComponent(communityId)}/posts`, req),
+    editPost: (id: string, req: PostRequest) => request<Post>('PUT', `/posts/${encodeURIComponent(id)}`, req),
+    deletePost: (id: string) => request('DELETE', `/posts/${encodeURIComponent(id)}`),
+    reportPost: (id: string, reason: ReportReason, note?: string) =>
+      request('POST', `/posts/${encodeURIComponent(id)}/report`, { reason, note }),
+    blockAuthor: (postId: string) => request('POST', `/posts/${encodeURIComponent(postId)}/block-author`),
+    comments: (postId: string, cursor?: string | null) =>
+      request<CommentPage>('GET', `/posts/${encodeURIComponent(postId)}/comments${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
+    addComment: (postId: string, req: PostRequest) =>
+      request<Comment>('POST', `/posts/${encodeURIComponent(postId)}/comments`, req),
+    editComment: (id: string, req: PostRequest) => request<Comment>('PUT', `/comments/${encodeURIComponent(id)}`, req),
+    deleteComment: (id: string) => request('DELETE', `/comments/${encodeURIComponent(id)}`),
+    likePost: (id: string) => request<PostLike>('PUT', `/posts/${encodeURIComponent(id)}/like`),
+    unlikePost: (id: string) => request<PostLike>('DELETE', `/posts/${encodeURIComponent(id)}/like`),
+    likeComment: (id: string) => request<CommentLike>('PUT', `/comments/${encodeURIComponent(id)}/like`),
+    unlikeComment: (id: string) => request<CommentLike>('DELETE', `/comments/${encodeURIComponent(id)}/like`),
+    reportComment: (id: string, reason: ReportReason, note?: string) =>
+      request('POST', `/comments/${encodeURIComponent(id)}/report`, { reason, note }),
+    blockCommentAuthor: (commentId: string) => request('POST', `/comments/${encodeURIComponent(commentId)}/block-author`),
+    houseRules: () => request<HouseRules>('GET', '/house-rules'),
+    acceptHouseRules: (version: number) => request<HouseRules>('POST', '/house-rules/accept', { version }),
+
+    reviewQueue: (cursor?: string | null) =>
+      request<ReviewQueue>('GET', `/moderation/posts${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
+    approvePost: (id: string, submittedAt: string) =>
+      request<ReviewDecision>('POST', `/moderation/posts/${encodeURIComponent(id)}/approve`, { submittedAt }),
+    rejectPost: (id: string, submittedAt: string, reason?: string) =>
+      request<ReviewDecision>('POST', `/moderation/posts/${encodeURIComponent(id)}/reject`, { submittedAt, reason }),
+    publishTeamPost: (communityId: string, body: string) =>
+      request<Post>('POST', `/admin/communities/${encodeURIComponent(communityId)}/team-posts`, { body }),
   }
 }
 
@@ -77,6 +116,7 @@ interface Problem {
   title?: string
   detail?: string
   errors?: Record<string, string[]>
+  [extra: string]: unknown
 }
 
 async function toApiError(res: Response): Promise<ApiError> {
@@ -88,5 +128,6 @@ async function toApiError(res: Response): Promise<ApiError> {
       // keep the empty problem
     }
   }
-  return new ApiError(res.status, problem.title ?? `http_${res.status}`, problem.detail, problem.errors ?? {})
+  const { title, detail, errors, type: _type, status: _status, instance: _instance, traceId: _traceId, ...extras } = problem
+  return new ApiError(res.status, title ?? `http_${res.status}`, detail, errors ?? {}, extras)
 }

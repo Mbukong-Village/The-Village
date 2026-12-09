@@ -12,6 +12,9 @@ import { FamilyDashboardPage } from './pages/FamilyDashboardPage'
 import { ChildProfilePage } from './pages/ChildProfilePage'
 import { CommunitiesPage } from './pages/CommunitiesPage'
 import { CommunityDetailPage } from './pages/CommunityDetailPage'
+import { PostDetailPage } from './pages/PostDetailPage'
+import { ModerationPage } from './pages/ModerationPage'
+import { AdminPage } from './pages/AdminPage'
 
 export const routes = [
   {
@@ -25,6 +28,10 @@ export const routes = [
           { path: '/home', element: <FamilyDashboardPage /> },
           { path: '/communities', element: <CommunitiesPage /> },
           { path: '/communities/:id', element: <CommunityDetailPage /> },
+          { path: '/communities/:id/posts/:postId', element: <PostDetailPage /> },
+          // The team's pages; each tells anyone without the role that it isn't for them.
+          { path: '/moderation', element: <ModerationPage /> },
+          { path: '/admin', element: <AdminPage /> },
         ],
       },
     ],

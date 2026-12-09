@@ -8,12 +8,13 @@ import { Button } from '../components/Button'
 import { CommunitiesClosed } from '../components/CommunitiesClosed'
 import { canUseCommunities } from '../lib/communityAccess'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { PostFeed } from '../components/PostFeed'
 import { Skeleton } from '../components/Skeleton'
 import { MONTHLY_NOTE, ageRangeLabel, leaveExplanation, memberCountText, monthlyFor } from '../lib/communityText'
 import { friendlyError } from '../lib/errors'
 import { useLoad } from '../lib/useLoad'
 
-// /communities/:id: what a community is about, its member count (never its members), and Join or Leave.
+// /communities/:id: what a community is about, its member count (never its members), Join or Leave, and its posts.
 export function CommunityDetailPage() {
   const { user } = useAuth()
   const { id = '' } = useParams()
@@ -27,6 +28,8 @@ function Detail({ id }: { id: string }) {
   const [changed, setChanged] = useState<Community>()
   const [confirming, setConfirming] = useState(false)
   const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string }>()
+  // A join or leave is being saved; the posts wait so they aren't asked for before the join lands.
+  const [settling, setSettling] = useState(false)
 
   if (loading) return <main className="dashboard community-detail"><Skeleton label="Loading the community…" lines={4} /></main>
   if (error !== undefined || !data) return <main className="dashboard community-detail"><LoadFailed error={error} retry={retry} /></main>
@@ -38,12 +41,15 @@ function Detail({ id }: { id: string }) {
     setMessage(undefined)
     const before = changed
     setChanged(next)
+    setSettling(true)
     try {
       setChanged(await call())
       setMessage({ kind: 'success', text: done })
     } catch (err) {
       setChanged(before)
       setMessage({ kind: 'error', text: `${failed} ${friendlyError(err)}` })
+    } finally {
+      setSettling(false)
     }
   }
 
@@ -80,11 +86,7 @@ function Detail({ id }: { id: string }) {
         {message && <Alert kind={message.kind}>{message.text}</Alert>}
       </header>
 
-      <section className="posts-placeholder" aria-labelledby="posts-heading">
-        <h2 id="posts-heading">Posts</h2>
-        <p className="placeholder-tag">Coming in Sprint 4</p>
-        <p className="muted">This is where members' posts will appear. Nothing is shown here yet.</p>
-      </section>
+      <PostFeed community={c} settling={settling} onJoin={join} />
 
       {confirming && (
         <ConfirmDialog title={`Leave ${c.name}?`} confirmLabel="Leave" busyLabel="Leaving…"

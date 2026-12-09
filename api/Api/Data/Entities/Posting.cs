@@ -3,9 +3,11 @@ namespace Api.Data.Entities;
 // Sprint 4: posts, comments and likes in a community, plus the house rules, blocks and reports they
 // depend on. Text is plain text only: it is stored as typed (trimmed) and never as HTML.
 
-// Published: everyone allowed to read sees it. Pending: screening flagged it, so only its author sees
-// it until a Moderator decides. Blocked text is never saved, so it has no status.
-public enum ContentStatus { Published, Pending }
+// Published: everyone allowed to read sees it. Pending: waiting for a Moderator (screening flagged it,
+// or Posting:ReviewAllPosts holds every new or edited post), so only its author sees it. Rejected: a
+// Moderator turned it down; only its author sees it, marked "Not approved". Blocked text is never
+// saved, so it has no status.
+public enum ContentStatus { Published, Pending, Rejected }
 
 public class Post
 {
@@ -23,6 +25,15 @@ public class Post
     public DateTimeOffset? DeletedAt { get; set; }
     // A locked post takes no new comments.
     public DateTimeOffset? LockedAt { get; set; }
+    // Review (posts only): when it last went into the queue (creation or an edit), whether screening
+    // flagged its current text, and the Moderator's decision. Approving checks SubmittedAt, so a post
+    // edited while a Moderator reads it isn't approved unseen.
+    public const int MaxRejectionReasonLength = 500;
+    public DateTimeOffset? SubmittedAt { get; set; }
+    public bool FlaggedByScreening { get; set; }
+    public DateTimeOffset? ReviewedAt { get; set; }
+    public Guid? ReviewedById { get; set; }
+    public string? RejectionReason { get; set; }
     // Kept in step with post_likes and post_comments by single UPDATE statements, so two requests at
     // once can't lose a count.
     public int LikeCount { get; set; }

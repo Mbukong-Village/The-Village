@@ -4,6 +4,7 @@ using Api.Cohorts;
 using Api.Data;
 using Api.Data.Entities;
 using Api.Profiles;
+using Api.Audit;
 using Api.Auth;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -16,7 +17,8 @@ public record PostInput(string? Body, bool Confirmed = false);
 // only ever returned to their author ("awaiting review"); EditedAt set means "Edited".
 public record PostView(
     Guid Id, Guid CommunityId, PublicProfile Author, string Body, DateTimeOffset CreatedAt, DateTimeOffset? EditedAt,
-    int LikeCount, int CommentCount, bool IsLiked, bool IsMine, bool IsPending, bool IsLocked);
+    int LikeCount, int CommentCount, bool IsLiked, bool IsMine, bool IsPending, bool IsLocked,
+    bool IsRejected = false, string? RejectionReason = null, bool IsTeam = false);
 
 public record CommentView(
     Guid Id, Guid PostId, PublicProfile Author, string Body, DateTimeOffset CreatedAt, DateTimeOffset? EditedAt,
@@ -45,8 +47,11 @@ public record PostingResult<T>(
 // editing, deleting, locking, house rules and blocking. PostingRules decides; this loads the facts and
 // applies the answers. Post and comment text never goes into logs or error messages.
 public class PostService(
-    AppDbContext db, IContentScreeningService screen, CohortService cohorts, TimeProvider time, IOptions<RateLimitSettings> limits)
+    AppDbContext db, IContentScreeningService screen, CohortService cohorts, TimeProvider time, IOptions<RateLimitSettings> limits,
+    IOptions<PostingSettings> posting, AuditLog audit)
 {
+    private bool ReviewAll => posting.Value.ReviewAllPosts;
+
     public const int FeedPageSize = 20;
     public const int CommentsPageSize = 50;
 
@@ -94,14 +99,15 @@ public class PostService(
             return new Refusal(readError, readError == PostingError.NotAMember ? communityId : null);
         if (PostingRules.CanWrite(Facts(reader, member, community.ReadOnly)) is { } writeError) return writeError;
 
-        var prep = await PrepareAsync(input, Post.MaxBodyLength, null, ct);
+        var prep = await PrepareAsync(input, Post.MaxBodyLength, null, ReviewAll, ct);
         if (prep.Error is not null) return prep.Refusal<PostView>();
         var (text, status) = (prep.Text, prep.Status);
 
+        var now = Now();
         var post = new Post
         {
             Id = Guid.NewGuid(), CommunityId = communityId, AuthorId = userId, Body = text!, Status = status,
-            CreatedAt = Now(),
+            CreatedAt = now, SubmittedAt = status == ContentStatus.Pending ? now : null, FlaggedByScreening = prep.Flagged,
         };
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var recent = db.Posts.Where(p => p.AuthorId == userId).Select(p => p.CreatedAt);
@@ -110,6 +116,28 @@ public class PostService(
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return new PostingResult<PostView>((await PostViewsAsync(reader, [post], ct))[0]);
+    }
+
+    // An Admin publishes a post as the Community Team (the policy checks the Admin role) in any active
+    // community, member or not. It skips screening, review and the hourly limit, and is saved with an
+    // audit entry naming the Admin, so the post itself never shows who wrote it.
+    public async Task<PostingResult<PostView>> PublishTeamPostAsync(
+        Guid adminId, Guid communityId, string? body, CancellationToken ct = default)
+    {
+        var active = await db.Communities.AnyAsync(c => c.Id == communityId && c.IsActive && c.ArchivedAt == null, ct);
+        if (!active) return PostingError.CommunityNotFound;
+        var cleaned = PostingRules.Clean(body, Post.MaxBodyLength);
+        if (cleaned.Error is { } e) return e;
+
+        var post = new Post
+        {
+            Id = Guid.NewGuid(), CommunityId = communityId, AuthorId = TeamAccount.Id, Body = cleaned.Text!,
+            Status = ContentStatus.Published, CreatedAt = Now(),
+        };
+        db.Posts.Add(post);
+        audit.Record(adminId, AuditActions.TeamPostPublished, "post", post.Id, new { communityId });
+        await db.SaveChangesAsync(ct);
+        return new PostingResult<PostView>((await PostViewsAsync(await ReaderAsync(adminId, ct), [post], ct))[0]);
     }
 
     // The author, any time, while they could still post there. The new text is screened again.
@@ -122,14 +150,19 @@ public class PostService(
         var community = await CommunityAsync(reader, post.CommunityId, ct);
         if (PostingRules.CanWrite(Facts(reader, true, community.ReadOnly)) is { } writeError) return writeError;
 
-        var prep = await PrepareAsync(input, Post.MaxBodyLength, post.Status, ct);
+        var prep = await PrepareAsync(input, Post.MaxBodyLength, post.Status, ReviewAll, ct);
         if (prep.Error is not null) return prep.Refusal<PostView>();
         var (text, status) = (prep.Text, prep.Status);
 
+        // Going (back) into review puts it at the end of the queue and clears an old rejection.
         var editedAt = Now();
+        var pending = status == ContentStatus.Pending;
         var changed = await db.Posts.Where(p => p.Id == postId && p.DeletedAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(p => p.Body, text!).SetProperty(p => p.Status, status)
-                .SetProperty(p => p.EditedAt, editedAt), ct);
+                .SetProperty(p => p.EditedAt, editedAt)
+                .SetProperty(p => p.FlaggedByScreening, prep.Flagged)
+                .SetProperty(p => p.SubmittedAt, p => pending ? editedAt : p.SubmittedAt)
+                .SetProperty(p => p.RejectionReason, p => pending ? null : p.RejectionReason), ct);
         if (changed == 0) return PostingError.PostNotFound;
         return await GetPostAsync(userId, postId, ct);
     }
@@ -193,7 +226,7 @@ public class PostService(
         if (PostingRules.CanWrite(Facts(reader, true, community.ReadOnly)) is { } writeError) return writeError;
         if (PostingRules.CanComment(post.LockedAt is not null, post.Status) is { } commentError) return commentError;
 
-        var prep = await PrepareAsync(input, PostComment.MaxBodyLength, null, ct);
+        var prep = await PrepareAsync(input, PostComment.MaxBodyLength, null, false, ct);
         if (prep.Error is not null) return prep.Refusal<CommentView>();
         var (text, status) = (prep.Text, prep.Status);
 
@@ -218,7 +251,7 @@ public class PostService(
         var community = await CommunityAsync(reader, post!.CommunityId, ct);
         if (PostingRules.CanWrite(Facts(reader, true, community.ReadOnly)) is { } writeError) return writeError;
 
-        var prep = await PrepareAsync(input, PostComment.MaxBodyLength, comment.Status, ct);
+        var prep = await PrepareAsync(input, PostComment.MaxBodyLength, comment.Status, false, ct);
         if (prep.Error is not null) return prep.Refusal<CommentView>();
         var (text, status) = (prep.Text, prep.Status);
 
@@ -303,6 +336,7 @@ public class PostService(
             authorId = comment.AuthorId;
         }
         if (authorId == userId) return PostingError.CannotBlockSelf;
+        if (authorId == TeamAccount.Id) return PostingError.CannotBlockTeam;
         var now = Now();
         await db.Database.ExecuteSqlAsync(
             $"INSERT INTO user_blocks (blocker_id, blocked_id, created_at) VALUES ({userId}, {authorId}, {now}) ON CONFLICT DO NOTHING", ct);
@@ -399,12 +433,13 @@ public class PostService(
     }
 
     // Cleans the text and screens it: the text and status to save, or why not.
-    private record Prepared(string? Text, ContentStatus Status, PostingError? Error, IReadOnlyList<PersonalDetail>? Details = null)
+    private record Prepared(
+        string? Text, ContentStatus Status, PostingError? Error, IReadOnlyList<PersonalDetail>? Details = null, bool Flagged = false)
     {
         public PostingResult<T> Refusal<T>() => new(default, Error, Details);
     }
 
-    private async Task<Prepared> PrepareAsync(PostInput input, int max, ContentStatus? current, CancellationToken ct)
+    private async Task<Prepared> PrepareAsync(PostInput input, int max, ContentStatus? current, bool reviewAll, CancellationToken ct)
     {
         var cleaned = PostingRules.Clean(input.Body, max);
         if (cleaned.Error is { } e) return new Prepared(null, default, e);
@@ -413,7 +448,8 @@ public class PostService(
         {
             ScreenAction.Refuse => new Prepared(null, default, PostingError.ContentBlocked),
             ScreenAction.AskToConfirm => new Prepared(null, default, PostingError.PersonalDetailsWarning, decision.Details),
-            _ => new Prepared(cleaned.Text, PostingRules.StatusFor(decision.Action, current), null),
+            _ => new Prepared(cleaned.Text, PostingRules.StatusFor(decision.Action, current, reviewAll), null,
+                Flagged: decision.Action == ScreenAction.HoldForReview),
         };
     }
 
@@ -447,7 +483,11 @@ public class PostService(
             .Select(l => l.PostId).ToListAsync(ct)).ToHashSet();
         return posts.Select(p => new PostView(
             p.Id, p.CommunityId, authors[p.AuthorId], p.Body, p.CreatedAt, p.EditedAt, p.LikeCount, p.CommentCount,
-            liked.Contains(p.Id), p.AuthorId == reader.UserId, p.Status == ContentStatus.Pending, p.LockedAt is not null)).ToList();
+            liked.Contains(p.Id), p.AuthorId == reader.UserId, p.Status == ContentStatus.Pending, p.LockedAt is not null,
+            p.Status == ContentStatus.Rejected,
+            // Only the writer ever sees a rejected post, so the reason is only ever shown to them.
+            p.Status == ContentStatus.Rejected && p.AuthorId == reader.UserId ? p.RejectionReason : null,
+            p.AuthorId == TeamAccount.Id)).ToList();
     }
 
     private async Task<List<CommentView>> CommentViewsAsync(Reader reader, IReadOnlyList<PostComment> comments, CancellationToken ct)
