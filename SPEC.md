@@ -242,3 +242,173 @@ A community in a response: `id`, `name`, `description`, `kind` (`monthly` / `top
 6. **Topic size:** any limit on how many Topic communities a parent can join?
 7. **Search scope:** name and description, plus an age-range filter on tags. Are categories (e.g. Health, Sleep) also wanted?
 8. **Platform:** web first again, with mobile later? (Built web first.)
+
+---
+
+# SPEC: Sprint 4: Community Posting System (not built)
+
+Scope (from `mvp.md`): **Frontend:** Post Feed, Comments, Reactions. **App tier:** Post Rules, Engagement Rules. **Backend:** Posts, Comments, Reactions. **Deliverables:** Create Post, Comment, Like, Share; first user testing begins.
+
+Nothing in this section is built. It builds on Sprint 3's communities and memberships. Guesses waiting for an answer are marked **(assumed, Qn)** and listed at the end.
+
+## Post rules
+
+1. **Members only.** Only a **current member** of a community (a membership with no `left_at`) can read its posts, post, comment or like. Everyone else gets no post content at all. Sprint 3's visibility still applies first: archived communities, and Monthly communities for non-parents, are `404 community_not_found`.
+2. **Losing membership means losing access.** Leaving a community, opting out of a Monthly one, or being moved on to the next month by the daily job ends access to that community's posts at once. What the person already posted stays (assumed, Q5).
+3. **Text only.** A post is a body of 1–2,000 characters and a comment 1–1,000 characters, after trimming (assumed, Q2). No images, video, files, polls or formatting. Markup is shown as typed, never rendered.
+4. **Links are plain text.** A URL in a post or comment is shown as typed: no preview, no embed, and it isn't made clickable (assumed, Q3).
+5. **One level of comments.** Comments belong to a post; a comment can't have replies.
+6. **Who can post.** Posting, commenting and liking all need a person who:
+   - holds a community role (the Sprint 3 `CommunityMember` policy);
+   - is a current member of the community;
+   - has an account that isn't `suspended`;
+   - has a verified email (`email_verified_at` is set). See Q1: verification is currently off, so this rule blocks every new account until it's turned back on;
+   - has accepted the **current** house rules.
+
+   Reading needs only rules 1 and 6's first two points (assumed, Q4). A refusal gives `403` with a code that says why: `account_suspended`, `email_unverified` or `house_rules_not_accepted`. The web app explains the fix: for example "Verify your email to post", or "Read and accept the house rules".
+7. **House rules.** There's one current version of the house rules text (placeholder until the content team writes it). Accepting it records the version and the time. Publishing a new version means everyone must accept again before they next post, comment or like. Only Admins publish a version (assumed, Q6).
+8. **Authors are shown by display name.** Posts and comments show the author's profile display name, their role label if they're a Mentor or Specialist (assumed, Q7), and the time. They never show emails, user ids or child details. This is the first place one member can see another member's name, so it relaxes Sprint 3's "members are never listed" rule for people who post. Member lists still don't exist.
+9. **Editing.** Only the author can edit their own post or comment, at any time. An edited one shows "Edited". Only the latest text is kept, except where a report has saved a copy (see "Reporting, screening and blocking").
+10. **Deleting.**
+    - The author can delete their own post or comment; Moderators and Admins can delete any post or comment through the moderation tools.
+    - Deleting a post removes it, with its comments and likes, from every view.
+    - Deleting a comment removes it from the thread and lowers the count.
+    - Deletion is soft (`deleted_at`, `deleted_by`) so reports and audits still work. The text is erased after 30 days (assumed, Q8).
+    - When a Moderator or Admin deletes something, it goes in the audit log.
+11. **Never logged.** Post and comment text, like nicknames, never appears in logs or error messages.
+12. **Rate limits (per user):** 10 posts an hour, 60 comments an hour, 120 likes or unlikes a minute (assumed, Q9). Configured as `RateLimits:PostsPerHour`, `RateLimits:CommentsPerHour` and `RateLimits:LikesPerMinute`.
+
+## Engagement rules
+
+1. **Like is the only reaction.** A person likes a post once at most. Liking again does nothing, and unliking removes the like. Comments can't be liked (assumed, Q10).
+2. **Counts, not names.** A post shows `likeCount`, `commentCount` and `likedByMe`. Nobody can see who liked a post, not even its author.
+3. **Feed order.** Newest post first, 20 at a time, with a "Load more" cursor. Comments are oldest first, 50 at a time. There's no ranking, pinning or "trending" in Sprint 4.
+4. **Share copies an in-app link.**
+   - Share copies `https://<app>/communities/{communityId}/posts/{postId}` to the clipboard. On phones, it opens the system share sheet if there is one.
+   - Only a current member can open the link. A signed-out visitor logs in first.
+   - A signed-in non-member sees the community page with "Only members can see this post" and a Join button if they can join; the post's text is never sent to them (assumed, Q11).
+   - There are no public links, no share counts and no sharing to other communities.
+5. **No notifications** in Sprint 4. Authors aren't told about likes or comments (assumed, Q12).
+
+## User stories
+
+| # | Story | Acceptance criteria |
+|---|-------|---------------------|
+| 28 | **Read the feed:** As a member, I want to see a community's posts. | The community page's Posts panel (the Sprint 3 placeholder) lists posts newest first, with the author's display name, the time, the text, and like and comment counts; "Load more" gets the next 20. An empty feed says so and invites the first post. Non-members see "Only members can see posts" and Join if they can join. |
+| 29 | **Read a post:** As a member, I want to open a post and its comments. | `/communities/{id}/posts/{postId}` shows the post and its comments, oldest first. A deleted or unknown post: "This post isn't available". |
+| 30 | **Create a post:** As a member, I want to start a conversation. | A text box (1–2,000 characters with a counter) and Post. The post appears at the top of the feed at once. If I can't post, the box is replaced by the reason and how to fix it (rule 6). |
+| 31 | **Edit a post:** As the author, I want to fix a mistake. | Edit is only on my own posts; same limits as creating; "Edited" appears after saving; Cancel discards the change. |
+| 32 | **Delete a post:** As the author, I want to remove what I wrote. | A confirmation says the post and its comments will be removed; afterwards it's gone from the feed and its link says "This post isn't available". |
+| 33 | **Comment:** As a member, I want to reply to a post. | A text box under the post (1–1,000 characters); the comment appears at the end at once and the count goes up. Comments have no Reply button (one level). |
+| 34 | **Edit or delete a comment:** As the author, I want to change or remove my comment. | Same as posts: only my own, "Edited" after editing, a confirmation before deleting, and the count goes down. |
+| 35 | **Like:** As a member, I want to show I appreciate a post. | One tap likes and the count goes up; another tap unlikes. Both update at once and roll back with a message if the request fails. |
+| 36 | **Share:** As a member, I want to send a post to another member. | Share copies the in-app link and says "Link copied. Only members of {community} can open it." |
+| 37 | **Accept the house rules:** As a member, I want to know the rules before I post. | The first time I try to post, comment or like, the house rules open with "I agree". Agreeing records the version; until then I can still read. A new version asks again. |
+| 38 | **Report a post or comment:** As a member, I want to flag something harmful. | See "Reporting, screening and blocking". |
+| 39 | **Block someone:** As a member, I want to stop seeing a person. | See "Reporting, screening and blocking". |
+| 40 | **Delete my account / export my data:** As a user, I want my posts handled properly. | See "Account deletion and data export". |
+
+## API endpoints (all under `/api/v1`)
+
+All of these need the `CommunityMember` policy, and a current membership in the community the post belongs to. A post or comment in a community the caller can't see is `404`, the same as an unknown one, so existence isn't revealed. A community the caller can see but isn't a member of is `403 not_a_member`.
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/communities/{id}/posts?before=` | Feed, newest first, 20 per page (`before` is the cursor from the last page) (Story 28) |
+| POST | `/communities/{id}/posts` | Create a post `{ body }` (Story 30). Rate-limited |
+| GET | `/posts/{postId}` | One post (Story 29) |
+| PUT | `/posts/{postId}` | Edit own post `{ body }` (Story 31) |
+| DELETE | `/posts/{postId}` | Delete own post (Story 32); Moderators and Admins use the moderation tools |
+| GET | `/posts/{postId}/comments?after=` | Comments, oldest first, 50 per page (Story 29) |
+| POST | `/posts/{postId}/comments` | Comment `{ body }` (Story 33). Rate-limited |
+| PUT / DELETE | `/comments/{commentId}` | Edit or delete own comment (Story 34) |
+| PUT / DELETE | `/posts/{postId}/like` | Like or unlike; both safe to repeat (Story 35). Rate-limited |
+| POST | `/posts/{postId}/report` · `/comments/{commentId}/report` | Report `{ reason, note? }` (Story 38) |
+| POST / DELETE | `/posts/{postId}/block-author` · `/comments/{commentId}/block-author` | Block or unblock the author without revealing their id (Story 39) |
+| GET | `/users/me/blocks` · DELETE `/users/me/blocks/{blockId}` | See and undo my blocks (display names only) |
+| GET | `/house-rules` | The current house rules `{ version, text, publishedAt, acceptedByMe }` (Story 37) |
+| POST | `/house-rules/accept` | Accept a version `{ version }`; `409 house_rules_outdated` if it isn't the current one |
+| GET | `/users/me` | Gains `canPost` and `cannotPostReason` (`account_suspended` / `email_unverified` / `house_rules_not_accepted` / `null`) |
+| POST | `/admin/house-rules` | Admin: publish a new version (audited) |
+
+A post in a response: `id`, `communityId`, `author` `{ displayName, roleLabel }`, `isMine`, `body`, `createdAt`, `editedAt`, `likeCount`, `commentCount`, `likedByMe`. A comment: `id`, `postId`, `author`, `isMine`, `body`, `createdAt`, `editedAt`. **No response contains user ids, emails, child details or who liked something.**
+
+Errors: `400` validation (`body` empty or too long), `403 not_a_member`, `403 account_suspended`, `403 email_unverified`, `403 house_rules_not_accepted`, `403 not_author` (editing or deleting someone else's), `404 community_not_found`, `404 post_not_found`, `404 comment_not_found`, `422 content_rejected` (screening, below), `429` rate limit.
+
+## Database (PostgreSQL)
+
+- **posts:** `id` (uuid PK), `community_id` (FK), `author_id` (FK users), `body` (text, ≤ 2,000), `created_at`, `edited_at`, `deleted_at`, `deleted_by` (FK users, null unless deleted), `screening_status` (`passed` / `held` / `rejected`), `xmin` row version. Index on (`community_id`, `created_at` desc, `id`) where `deleted_at is null`, for the feed.
+- **post_comments:** `id`, `post_id` (FK), `author_id`, `body` (≤ 1,000), `created_at`, `edited_at`, `deleted_at`, `deleted_by`, `screening_status`. Index on (`post_id`, `created_at`, `id`) where `deleted_at is null`.
+- **post_likes:** `post_id`, `user_id`, `created_at`; primary key (`post_id`, `user_id`), so liking twice is safe.
+- **Counts:** `like_count` and `comment_count` columns on `posts`, updated in the same transaction as the like or comment (assumed, Q13; the alternative is counting on every read).
+- **house_rules:** `version` (int PK), `text`, `published_at`, `published_by`.
+- **house_rule_acceptances:** `user_id`, `version`, `accepted_at`; primary key (`user_id`, `version`).
+- **content_reports**, **user_blocks:** see the next section.
+- **audit_log:** the table planned for the Sprint 3 Admin endpoints; Sprint 4 adds Moderator and Admin deletions and new house rules versions.
+
+## Reporting, screening and blocking ("Sprint 3B")
+
+"Sprint 3B" isn't in `mvp.md` or this SPEC. Reporting and moderation are in `mvp.md`'s Sprint 12 (Reporting Screens, Moderator Console, Azure Content Safety). So this section says how Sprint 4 content **will** work with them, and what Sprint 4 builds so they fit later (assumed, Q14).
+
+- **Reporting.**
+  - Any member can report a post or comment, giving a reason (`harmful`, `harassment`, `spam`, `personal_info`, `other`) and an optional note of up to 500 characters.
+  - Reporting the same thing twice does nothing.
+  - The reporter is never shown to the author.
+  - A report keeps a copy of the text as it was when reported (`content_reports`: `id`, `target_type`, `target_id`, `reporter_id`, `reason`, `note`, `snapshot`, `created_at`, `status` `open` / `actioned` / `dismissed`, `handled_by`, `handled_at`).
+  - Content isn't hidden automatically. Hiding after 3 reports from different people waits for your answer (Q15).
+  - Moderators and Admins review reports and delete content. Sprint 4 builds a minimal list of open reports for them, and the full console stays in Sprint 12.
+- **Screening.**
+  - Every new or edited post and comment passes through one `IContentScreen` check before it's saved.
+  - In Sprint 4 the check is a simple stand-in: a word list plus checks for long digit runs and emails, to catch phone numbers and addresses.
+  - Possible results:
+    - `passed`: the content is published;
+    - `held`: saved but hidden from others until a Moderator approves it, and the author sees "Waiting for review";
+    - `rejected`: `422 content_rejected`, with a plain-language reason and nothing saved.
+  - Azure Content Safety replaces the stand-in in Sprint 12, behind the same interface.
+- **Blocking.**
+  - A member blocks another person from one of that person's posts or comments, so no user id is ever revealed.
+  - Blocking hides, in both directions and in every community, each person's posts and comments from the other.
+  - Blocked people aren't told.
+  - Counts still include everything, so a blocked person's like still counts.
+  - Blocks are undone from "My blocks". `user_blocks`: `blocker_id`, `blocked_id`, `created_at`; primary key (`blocker_id`, `blocked_id`).
+  - Blocking doesn't remove anyone from a community.
+
+## Account deletion and data export
+
+Neither is specified yet for any sprint, and account deletion is mentioned only in Sprint 1 Story 6 ("deleting the parent's account deletes them"). These rules say what happens to Sprint 4 data when they're built (assumed, Q16).
+
+- **Deleting an account:**
+  - removes the person's likes, house-rules acceptances and blocks, in both directions;
+  - **hard-deletes** their comments;
+  - **hard-deletes** their posts together with every comment on them, including other people's;
+  - leaves reports they made in place, but with no reporter;
+  - keeps reports about their content only as the saved copy, for up to 90 days, then deletes it.
+
+  The other choice is to keep posts as "Former member" (Q16).
+- **Data export** includes everything the person wrote or did:
+  - their posts and comments: community name, text, created and edited times, deleted ones included until they're erased;
+  - their likes (community name and post time, not the post's text);
+  - their house-rules acceptances, reports they made (reason, note, time) and blocks (display name, time).
+
+  It never includes other people's text, names of people who liked their posts, or reports made about them. The format is JSON, alongside the account, profile and family data.
+
+## Questions for you
+
+1. **Unverified emails:** email verification is off, so every new account is unverified and couldn't post. Turn verification back on before Sprint 4 (needs real email from Azure Communication Services), or drop this rule for now?
+2. **Length limits:** posts 1–2,000 characters and comments 1–1,000. Right?
+3. **Links:** shown as text and not clickable, or clickable (opening outside the app with a warning)?
+4. **Reading:** can someone who hasn't accepted the house rules, or whose email isn't verified, still read posts? Assumed: yes, only posting, commenting and liking are blocked.
+5. **After leaving:** do a person's posts stay when they leave a community or are moved on to the next month? Can they still edit or delete them without being a member? Assumed: posts stay, and the person can't see, edit or delete them again unless they rejoin (or delete their account).
+6. **House rules:** who writes the text, and who can publish a new version (Admins only)?
+7. **Role labels:** show "Mentor" or "Specialist" next to those authors' names?
+8. **Deleted content:** erase the text 30 days after deletion?
+9. **Rate limits:** 10 posts an hour, 60 comments an hour and 120 likes a minute per user. Right?
+10. **Liking comments:** posts only, or comments too?
+11. **Share for non-members:** show "Only members can see this post" on the community page, or a plain "not found" that doesn't confirm a post exists?
+12. **Notifications:** none in Sprint 4?
+13. **Counts:** store like and comment counts on the post (fast) or count each time (simpler)?
+14. **Sprint 3B:** what did you mean by Sprint 3B? Is it a sprint you want added between 3 and 4 for reporting, screening and blocking, or should these wait for Sprint 12 as in `mvp.md`? This section assumes Sprint 4 builds the reporting and blocking basics and a stand-in screen.
+15. **Auto-hide:** hide a post or comment automatically after 3 reports from different people, until a Moderator decides?
+16. **Account deletion:** delete the person's posts (with everyone's comments on them), or keep them as "Former member"? And when are account deletion and data export themselves to be built?
+17. **Moderators reading:** must Moderators be members to read a community's posts, or can they read any community's posts while reviewing reports? Assumed: only the reported item and its post, through the report.
+18. **Monthly privacy:** in a Monthly community a post shows a name next to a child's age in months. Is that acceptable, or should Monthly posts show only a first name or initials?
