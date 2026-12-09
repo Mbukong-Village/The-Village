@@ -45,8 +45,12 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("RateLimits:RegisterPerHour", "100000");
         builder.UseSetting("RateLimits:ForgotPasswordPerHour", "100000");
         builder.UseSetting("RateLimits:MembershipChangesPerMinute", "100000");
+        builder.UseSetting("RateLimits:PostsPerHour", "100000");
+        builder.UseSetting("RateLimits:CommentsPerHour", "100000");
+        builder.UseSetting("RateLimits:LikesPerHour", "100000");
         // Tests run the cohort job themselves.
         builder.UseSetting("Cohorts:ScheduleEnabled", "false");
+        builder.UseSetting("Posting:PurgeScheduleEnabled", "false");
         // Most tests cover the strict path (verify, then log in); OpenSignupTests turns verification off.
         builder.UseSetting("Auth:RequireEmailVerification", "true");
 

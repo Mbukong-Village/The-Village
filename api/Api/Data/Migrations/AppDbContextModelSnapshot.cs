@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261208234521_NaturalNameCollation";
+    public override string LastMigrationId => "20261209003128_Posting";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -593,6 +593,56 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("community_membership_events");
             });
 
+        modelBuilder.Entity("Api.Data.Entities.ContentReport", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)")
+                    .HasColumnName("reason");
+
+                b.Property<Guid?>("ReporterId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("reporter_id");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("status");
+
+                b.Property<Guid>("TargetId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("target_id");
+
+                b.Property<string>("TargetType")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("target_type");
+
+                b.HasKey("Id")
+                    .HasName("pk_content_reports");
+
+                b.HasIndex("ReporterId")
+                    .HasDatabaseName("ix_content_reports_reporter_id");
+
+                b.HasIndex(new[] { "TargetType", "TargetId" }, "ix_content_reports_open")
+                    .HasDatabaseName("ix_content_reports_open")
+                    .HasFilter("status = 'Open'");
+
+                b.ToTable("content_reports");
+            });
+
         modelBuilder.Entity("Api.Data.Entities.Family", b =>
             {
                 b.Property<Guid>("Id")
@@ -616,6 +666,59 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_families_owner_user_id");
 
                 b.ToTable("families");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.HouseRulesAcceptance", b =>
+            {
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<int>("Version")
+                    .HasColumnType("integer")
+                    .HasColumnName("version");
+
+                b.Property<DateTimeOffset>("AcceptedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("accepted_at");
+
+                b.HasKey("UserId", "Version")
+                    .HasName("pk_house_rules_acceptances");
+
+                b.HasIndex("Version")
+                    .HasDatabaseName("ix_house_rules_acceptances_version");
+
+                b.ToTable("house_rules_acceptances");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.HouseRulesVersion", b =>
+            {
+                b.Property<int>("Version")
+                    .HasColumnType("integer")
+                    .HasColumnName("version");
+
+                b.Property<DateTimeOffset>("PublishedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("published_at");
+
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasMaxLength(20000)
+                    .HasColumnType("character varying(20000)")
+                    .HasColumnName("text");
+
+                b.HasKey("Version")
+                    .HasName("pk_house_rules");
+
+                b.ToTable("house_rules");
+
+                b.HasData(
+                    new
+                    {
+                        Version = 1,
+                        PublishedAt = new DateTimeOffset(new DateTime(2026, 12, 9, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                        Text = "[PLACEHOLDER] House rules: be kind, keep it about parenting, and never share a child's personal details."
+                    });
             });
 
         modelBuilder.Entity("Api.Data.Entities.JourneyMilestone", b =>
@@ -884,6 +987,174 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                         Name = "13–17 years",
                         Summary = "[PLACEHOLDER] Summary of the 13–17 years stage."
                     });
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.Post", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("AuthorId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("author_id");
+
+                b.Property<string>("Body")
+                    .IsRequired()
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)")
+                    .HasColumnName("body");
+
+                b.Property<int>("CommentCount")
+                    .HasColumnType("integer")
+                    .HasColumnName("comment_count");
+
+                b.Property<Guid>("CommunityId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("community_id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<DateTimeOffset?>("DeletedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("deleted_at");
+
+                b.Property<DateTimeOffset?>("EditedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("edited_at");
+
+                b.Property<int>("LikeCount")
+                    .HasColumnType("integer")
+                    .HasColumnName("like_count");
+
+                b.Property<DateTimeOffset?>("LockedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("locked_at");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("status");
+
+                b.Property<uint>("xmin")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id")
+                    .HasName("pk_posts");
+
+                b.HasIndex("AuthorId")
+                    .HasDatabaseName("ix_posts_author_id");
+
+                b.HasIndex(new[] { "DeletedAt" }, "ix_posts_deleted")
+                    .HasDatabaseName("ix_posts_deleted")
+                    .HasFilter("deleted_at IS NOT NULL");
+
+                b.HasIndex(new[] { "CommunityId", "CreatedAt", "Id" }, "ix_posts_feed")
+                    .IsDescending(false, true, true)
+                    .HasDatabaseName("ix_posts_feed")
+                    .HasFilter("deleted_at IS NULL");
+
+                b.ToTable("posts", t =>
+                    {
+                        t.HasCheckConstraint("ck_posts_body", "char_length(btrim(body)) >= 1");
+
+                        t.HasCheckConstraint("ck_posts_counts", "like_count >= 0 AND comment_count >= 0");
+                    });
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.PostComment", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("AuthorId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("author_id");
+
+                b.Property<string>("Body")
+                    .IsRequired()
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)")
+                    .HasColumnName("body");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<DateTimeOffset?>("DeletedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("deleted_at");
+
+                b.Property<DateTimeOffset?>("EditedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("edited_at");
+
+                b.Property<Guid>("PostId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("post_id");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("status");
+
+                b.Property<uint>("xmin")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id")
+                    .HasName("pk_post_comments");
+
+                b.HasIndex("AuthorId")
+                    .HasDatabaseName("ix_post_comments_author_id");
+
+                b.HasIndex(new[] { "DeletedAt" }, "ix_post_comments_deleted")
+                    .HasDatabaseName("ix_post_comments_deleted")
+                    .HasFilter("deleted_at IS NOT NULL");
+
+                b.HasIndex(new[] { "PostId", "CreatedAt", "Id" }, "ix_post_comments_thread")
+                    .HasDatabaseName("ix_post_comments_thread")
+                    .HasFilter("deleted_at IS NULL");
+
+                b.ToTable("post_comments", t =>
+                    {
+                        t.HasCheckConstraint("ck_post_comments_body", "char_length(btrim(body)) >= 1");
+                    });
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.PostLike", b =>
+            {
+                b.Property<Guid>("PostId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("post_id");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.HasKey("PostId", "UserId")
+                    .HasName("pk_post_likes");
+
+                b.HasIndex("UserId")
+                    .HasDatabaseName("ix_post_likes_user_id");
+
+                b.ToTable("post_likes");
             });
 
         modelBuilder.Entity("Api.Data.Entities.Profile", b =>
@@ -1230,6 +1501,32 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("users");
             });
 
+        modelBuilder.Entity("Api.Data.Entities.UserBlock", b =>
+            {
+                b.Property<Guid>("BlockerId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("blocker_id");
+
+                b.Property<Guid>("BlockedId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("blocked_id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.HasKey("BlockerId", "BlockedId")
+                    .HasName("pk_user_blocks");
+
+                b.HasIndex("BlockedId")
+                    .HasDatabaseName("ix_user_blocks_blocked_id");
+
+                b.ToTable("user_blocks", t =>
+                    {
+                        t.HasCheckConstraint("ck_user_blocks_not_self", "blocker_id <> blocked_id");
+                    });
+            });
+
         modelBuilder.Entity("Api.Data.Entities.UserRole", b =>
             {
                 b.Property<Guid>("UserId")
@@ -1461,6 +1758,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("fk_community_membership_events_users_user_id");
             });
 
+        modelBuilder.Entity("Api.Data.Entities.ContentReport", b =>
+            {
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("ReporterId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_content_reports_users_reporter_id");
+            });
+
         modelBuilder.Entity("Api.Data.Entities.Family", b =>
             {
                 b.HasOne("Api.Data.Entities.User", "Owner")
@@ -1473,6 +1779,23 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Owner");
             });
 
+        modelBuilder.Entity("Api.Data.Entities.HouseRulesAcceptance", b =>
+            {
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_house_rules_acceptances_users_user_id");
+
+                b.HasOne("Api.Data.Entities.HouseRulesVersion", null)
+                    .WithMany()
+                    .HasForeignKey("Version")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_house_rules_acceptances_house_rules_version");
+            });
+
         modelBuilder.Entity("Api.Data.Entities.JourneyMilestone", b =>
             {
                 b.HasOne("Api.Data.Entities.JourneyStage", "Stage")
@@ -1483,6 +1806,57 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("fk_journey_milestones_journey_stages_stage_id");
 
                 b.Navigation("Stage");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.Post", b =>
+            {
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("AuthorId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_posts_users_author_id");
+
+                b.HasOne("Api.Data.Entities.Community", null)
+                    .WithMany()
+                    .HasForeignKey("CommunityId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_posts_communities_community_id");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.PostComment", b =>
+            {
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("AuthorId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_post_comments_users_author_id");
+
+                b.HasOne("Api.Data.Entities.Post", null)
+                    .WithMany()
+                    .HasForeignKey("PostId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_post_comments_posts_post_id");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.PostLike", b =>
+            {
+                b.HasOne("Api.Data.Entities.Post", null)
+                    .WithMany()
+                    .HasForeignKey("PostId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_post_likes_posts_post_id");
+
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_post_likes_users_user_id");
             });
 
         modelBuilder.Entity("Api.Data.Entities.Profile", b =>
@@ -1528,6 +1902,23 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Role");
 
                 b.Navigation("User");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.UserBlock", b =>
+            {
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("BlockedId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_user_blocks_users_blocked_id");
+
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("BlockerId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_user_blocks_users_blocker_id");
             });
 
         modelBuilder.Entity("Api.Data.Entities.UserRole", b =>

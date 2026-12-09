@@ -31,10 +31,16 @@ public class RateLimitSettings
     public const string Register = "register";
     public const string ForgotPassword = "forgot-password";
     public const string Membership = "membership";
+    public const string Likes = "likes";
 
     public int LoginPerMinute { get; set; } = 10;
     public int RegisterPerHour { get; set; } = 5;
     public int ForgotPasswordPerHour { get; set; } = 5;
     // Joins and leaves per signed-in user.
     public int MembershipChangesPerMinute { get; set; } = 30;
+    // Per signed-in user, per hour. Posts and comments are counted from what was actually saved
+    // (PostService), so a refused attempt doesn't use one up; likes and unlikes use the request limiter.
+    public int PostsPerHour { get; set; } = 5;
+    public int CommentsPerHour { get; set; } = 30;
+    public int LikesPerHour { get; set; } = 120;
 }

@@ -4,6 +4,7 @@ using Api.Communities;
 using Api.Data;
 using Api.Endpoints;
 using Api.Journey;
+using Api.Posting;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -21,6 +22,13 @@ builder.Services.Configure<CohortSettings>(builder.Configuration.GetSection("Coh
 builder.Services.AddScoped<CommunitySync>();
 builder.Services.AddScoped<CohortService>();
 builder.Services.AddScoped<CommunityService>();
+builder.Services.Configure<ScreeningSettings>(builder.Configuration.GetSection("Screening"));
+builder.Services.AddSingleton<IContentScreeningService, BasicContentScreeningService>();
+builder.Services.AddScoped<PostService>();
+builder.Services.AddScoped<EngagementService>();
+builder.Services.Configure<PostingSettings>(builder.Configuration.GetSection("Posting"));
+builder.Services.AddSingleton<IContentPurgeJob, ContentPurgeJob>();
+builder.Services.AddHostedService<ContentPurgeScheduler>();
 builder.Services.AddSingleton<ICohortReconcileJob, CohortReconcileJob>();
 builder.Services.AddHostedService<CohortScheduler>();
 
@@ -38,7 +46,7 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapHealthChecks("/health");
-app.MapGroup("/api/v1").MapAuthEndpoints().MapUserEndpoints().MapAdminUserEndpoints().MapFamilyEndpoints().MapCohortEndpoints().MapCommunityEndpoints();
+app.MapGroup("/api/v1").MapAuthEndpoints().MapUserEndpoints().MapAdminUserEndpoints().MapFamilyEndpoints().MapCohortEndpoints().MapCommunityEndpoints().MapPostEndpoints();
 
 // Before serving requests: sync the Admin role with the owners' Admin:Emails list, and the
 // Monthly communities with Cohorts:HighestMonth.

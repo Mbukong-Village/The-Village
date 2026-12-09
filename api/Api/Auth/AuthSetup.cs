@@ -15,6 +15,7 @@ public static class AuthSetup
         var cors = config.GetSection("Cors").Get<CorsSettings>() ?? new CorsSettings();
         services.Configure<AppSettings>(config.GetSection("App"));
         services.Configure<AuthSettings>(config.GetSection("Auth"));
+        services.Configure<RateLimitSettings>(config.GetSection("RateLimits"));
 
         // Identity with both schemes: the application cookie (web) and bearer tokens (mobile).
         // The default scheme accepts either.
@@ -81,6 +82,7 @@ public static class AuthSetup
             o.AddPolicy(RateLimitSettings.Register, ctx => PerIp(ctx, limits.RegisterPerHour, TimeSpan.FromHours(1)));
             o.AddPolicy(RateLimitSettings.ForgotPassword, ctx => PerIp(ctx, limits.ForgotPasswordPerHour, TimeSpan.FromHours(1)));
             o.AddPolicy(RateLimitSettings.Membership, ctx => PerUser(ctx, limits.MembershipChangesPerMinute, TimeSpan.FromMinutes(1)));
+            o.AddPolicy(RateLimitSettings.Likes, ctx => PerUser(ctx, limits.LikesPerHour, TimeSpan.FromHours(1)));
         });
 
         return services;

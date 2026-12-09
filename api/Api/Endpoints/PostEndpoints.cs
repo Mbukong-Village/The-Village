@@ -1,0 +1,133 @@
+using Api.Auth;
+using Api.Data.Entities;
+using Api.Posting;
+using Api.Profiles;
+using Microsoft.AspNetCore.Identity;
+
+namespace Api.Endpoints;
+
+// Posts (SPEC.md Sprint 4): the feed, reading, creating, editing and deleting. Open to the community
+// roles (the CommunityMember policy); PostService decides everything else. A post in a response has
+// the author's display name only: never an email, a real name, a user id or anything about children.
+public static class PostEndpoints
+{
+    public record PostRequest(string? Body, bool Confirmed = false);
+
+    public record PostResponse(
+        Guid Id, Guid CommunityId, PublicProfile Author, string Body, DateTimeOffset CreatedAt, DateTimeOffset? EditedAt,
+        int LikeCount, int CommentCount, bool IsLiked, bool IsMine, bool IsPending, bool IsLocked);
+
+    public record FeedResponse(IReadOnlyList<PostResponse> Items, string? NextCursor);
+
+    public static RouteGroupBuilder MapPostEndpoints(this RouteGroupBuilder api)
+    {
+        var feed = api.MapGroup("/communities/{communityId:guid}/posts").WithTags("Posts").RequireAuthorization(Policies.CommunityMember);
+        feed.MapGet("", Feed);
+        feed.MapPost("", Create);
+
+        var posts = api.MapGroup("/posts").WithTags("Posts").RequireAuthorization(Policies.CommunityMember);
+        posts.MapGet("/{postId:guid}", Get);
+        posts.MapPut("/{postId:guid}", Edit);
+        posts.MapDelete("/{postId:guid}", Delete);
+        return api;
+    }
+
+    // GET /communities/{communityId}/posts?cursor=: newest first, 20 at a time.
+    private static async Task<IResult> Feed(
+        Guid communityId, HttpContext ctx, UserManager<User> users, PostService service, CancellationToken ct, string? cursor = null)
+    {
+        if (!Guid.TryParse(users.GetUserId(ctx.User), out var userId)) return TypedResults.Unauthorized();
+        var r = await service.FeedAsync(userId, communityId, cursor, ct);
+        return r.Ok ? TypedResults.Ok(new FeedResponse([.. r.Value!.Items.Select(ToResponse)], r.Value.NextCursor)) : Problem(r, ctx);
+    }
+
+    // POST /communities/{communityId}/posts { body, confirmed }
+    private static async Task<IResult> Create(
+        Guid communityId, PostRequest request, HttpContext ctx, UserManager<User> users, PostService service, CancellationToken ct)
+    {
+        if (!Guid.TryParse(users.GetUserId(ctx.User), out var userId)) return TypedResults.Unauthorized();
+        var r = await service.CreatePostAsync(userId, communityId, new PostInput(request.Body, request.Confirmed), ct);
+        return r.Ok ? TypedResults.Created($"/api/v1/posts/{r.Value!.Id}", ToResponse(r.Value)) : Problem(r, ctx);
+    }
+
+    // GET /posts/{postId}
+    private static async Task<IResult> Get(Guid postId, HttpContext ctx, UserManager<User> users, PostService service, CancellationToken ct)
+    {
+        if (!Guid.TryParse(users.GetUserId(ctx.User), out var userId)) return TypedResults.Unauthorized();
+        var r = await service.GetPostAsync(userId, postId, ct);
+        return r.Ok ? TypedResults.Ok(ToResponse(r.Value!)) : Problem(r, ctx);
+    }
+
+    // PUT /posts/{postId} { body, confirmed }: the author only; screened again.
+    private static async Task<IResult> Edit(
+        Guid postId, PostRequest request, HttpContext ctx, UserManager<User> users, PostService service, CancellationToken ct)
+    {
+        if (!Guid.TryParse(users.GetUserId(ctx.User), out var userId)) return TypedResults.Unauthorized();
+        var r = await service.EditPostAsync(userId, postId, new PostInput(request.Body, request.Confirmed), ct);
+        return r.Ok ? TypedResults.Ok(ToResponse(r.Value!)) : Problem(r, ctx);
+    }
+
+    // DELETE /posts/{postId}: the author only; hidden at once.
+    private static async Task<IResult> Delete(Guid postId, HttpContext ctx, UserManager<User> users, PostService service, CancellationToken ct)
+    {
+        if (!Guid.TryParse(users.GetUserId(ctx.User), out var userId)) return TypedResults.Unauthorized();
+        var r = await service.DeletePostAsync(userId, postId, ct);
+        return r.Ok ? TypedResults.NoContent() : Problem(r, ctx);
+    }
+
+    private static PostResponse ToResponse(PostView p) => new(
+        p.Id, p.CommunityId, p.Author, p.Body, p.CreatedAt, p.EditedAt, p.LikeCount, p.CommentCount, p.IsLiked, p.IsMine,
+        p.IsPending, p.IsLocked);
+
+    // One problem+json shape for every posting refusal: the title is the code (e.g. "NotAMember").
+    // NotAMember adds communityId; PersonalDetailsWarning adds the kinds found ("PhoneNumber", ...).
+    // Detail text is fixed per code, so it never repeats what the person wrote.
+    public static IResult Problem<T>(PostingResult<T> r, HttpContext ctx)
+    {
+        var error = r.Error!.Value;
+        var extensions = new Dictionary<string, object?>();
+        if (error == PostingError.RateLimited && r.RetryAfter is { } wait)
+        {
+            var seconds = (int)Math.Ceiling(wait.TotalSeconds);
+            ctx.Response.Headers.RetryAfter = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            extensions["retryAfterSeconds"] = seconds;
+        }
+        if (error == PostingError.NotAMember && r.CommunityId is { } communityId) extensions["communityId"] = communityId;
+        if (error == PostingError.PersonalDetailsWarning) extensions["personalDetails"] = r.Details?.Select(d => d.ToString()).ToArray() ?? [];
+        return TypedResults.Problem(Detail(error), statusCode: Status(error), title: PostingRules.Code(error), extensions: extensions);
+    }
+
+    public static int Status(PostingError e) => e switch
+    {
+        PostingError.BodyEmpty or PostingError.BodyTooLong => StatusCodes.Status400BadRequest,
+        PostingError.CommunityNotFound or PostingError.PostNotFound or PostingError.CommentNotFound => StatusCodes.Status404NotFound,
+        PostingError.ContentBlocked or PostingError.PersonalDetailsWarning => StatusCodes.Status422UnprocessableEntity,
+        PostingError.PostLocked or PostingError.PostAwaitingReview or PostingError.HouseRulesOutdated => StatusCodes.Status409Conflict,
+        PostingError.RateLimited => StatusCodes.Status429TooManyRequests,
+        _ => StatusCodes.Status403Forbidden,
+    };
+
+    private static string Detail(PostingError e) => e switch
+    {
+        PostingError.CommunityNotFound => "Community not found.",
+        PostingError.PostNotFound => "This post isn't available.",
+        PostingError.CommentNotFound => "This comment isn't available.",
+        PostingError.NotAMember => "Only members of this community can see or add posts. Join the community first.",
+        PostingError.CommunityArchived => "This community is archived, so it can be read but not added to.",
+        PostingError.AccountSuspended => "Your account is suspended, so you can't post right now.",
+        PostingError.EmailUnverified => "Verify your email address to post.",
+        PostingError.HouseRulesNotAccepted => "Read and accept the house rules to post.",
+        PostingError.HouseRulesOutdated => "The house rules have changed. Read the latest version first.",
+        PostingError.NotAuthor => "Only the person who wrote this can change it.",
+        PostingError.NotModerator => "Only Moderators and Admins can do this.",
+        PostingError.BodyEmpty => "Write something first.",
+        PostingError.BodyTooLong => "That's too long. Shorten it and try again.",
+        PostingError.ContentBlocked => "This can't be posted because it breaks the house rules.",
+        PostingError.PersonalDetailsWarning => "This looks like it includes personal details (a phone number, email or address). Post it anyway?",
+        PostingError.PostLocked => "This post is locked, so it can't take new comments.",
+        PostingError.PostAwaitingReview => "This post is waiting for review.",
+        PostingError.CannotBlockSelf => "You can't block yourself.",
+        PostingError.RateLimited => "You've posted a lot in the last hour. Take a break and try again later.",
+        _ => "This can't be done.",
+    };
+}

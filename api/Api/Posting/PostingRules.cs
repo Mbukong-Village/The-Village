@@ -1,0 +1,109 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using Api.Data.Entities;
+
+namespace Api.Posting;
+
+// Why a posting request was refused. Endpoints map each to a status and a machine code (Code below).
+public enum PostingError
+{
+    CommunityNotFound, PostNotFound, CommentNotFound, NotAMember, CommunityArchived,
+    AccountSuspended, EmailUnverified, HouseRulesNotAccepted, HouseRulesOutdated,
+    NotAuthor, NotModerator, BodyEmpty, BodyTooLong, ContentBlocked, PersonalDetailsWarning,
+    PostLocked, PostAwaitingReview, CannotBlockSelf, RateLimited,
+}
+
+// What screening means for a save: publish, hold for a Moderator, refuse, or ask the author to
+// confirm the personal details first.
+public enum ScreenAction { Publish, HoldForReview, Refuse, AskToConfirm }
+
+public record ScreenDecision(ScreenAction Action, IReadOnlyList<PersonalDetail> Details);
+
+// Facts about a would-be writer in one community.
+public record WriterFacts(
+    bool IsMember, bool CommunityReadOnly, bool IsSuspended, bool EmailVerified, bool AcceptedCurrentHouseRules);
+
+public record CleanedText(string? Text, PostingError? Error);
+
+// The posting rules as pure functions (SPEC.md Sprint 4), unit-tested in PostingRulesTests. PostService
+// loads the facts and applies the answers.
+public static partial class PostingRules
+{
+    // Reading needs the community to be visible to this person and a current membership. A
+    // non-member of an archived community gets "not found", as everywhere else for archived ones.
+    public static PostingError? CanRead(bool communityVisible, bool isMember, bool communityReadOnly) =>
+        !communityVisible ? PostingError.CommunityNotFound
+        : isMember ? null
+        : communityReadOnly ? PostingError.CommunityNotFound
+        : PostingError.NotAMember;
+
+    // Posting, commenting and editing: an active member of a community that isn't archived, not
+    // suspended, with a verified email, who has accepted the current house rules. Checked in this order.
+    public static PostingError? CanWrite(WriterFacts f) =>
+        !f.IsMember ? PostingError.NotAMember
+        : f.CommunityReadOnly ? PostingError.CommunityArchived
+        : f.IsSuspended ? PostingError.AccountSuspended
+        : !f.EmailVerified ? PostingError.EmailUnverified
+        : !f.AcceptedCurrentHouseRules ? PostingError.HouseRulesNotAccepted
+        : null;
+
+    // Others see only published, undeleted content from people neither blocking nor blocked by them.
+    // Authors also see their own Pending content ("awaiting review").
+    public static bool CanSee(Guid readerId, Guid authorId, ContentStatus status, bool deleted, bool authorHidden) =>
+        !deleted && !authorHidden && (status == ContentStatus.Published || authorId == readerId);
+
+    public static PostingError? CanComment(bool locked, ContentStatus postStatus) =>
+        locked ? PostingError.PostLocked
+        : postStatus == ContentStatus.Pending ? PostingError.PostAwaitingReview
+        : null;
+
+    // Likes: a post awaiting review can't be liked (only its author can see it). Locked posts can.
+    public static PostingError? CanLike(ContentStatus postStatus) =>
+        postStatus == ContentStatus.Pending ? PostingError.PostAwaitingReview : null;
+
+    public static PostingError? CanChange(Guid userId, Guid authorId) => userId == authorId ? null : PostingError.NotAuthor;
+
+    // Blocked is refused even if confirmed; personal details need confirming before anything else;
+    // then Flagged waits for review.
+    public static ScreenDecision Decide(ScreeningResult result, bool confirmed) =>
+        result.Verdict == ScreeningVerdict.Blocked ? new(ScreenAction.Refuse, [])
+        : result.PersonalDetails.Count > 0 && !confirmed ? new(ScreenAction.AskToConfirm, result.PersonalDetails)
+        : result.Verdict == ScreeningVerdict.Flagged ? new(ScreenAction.HoldForReview, [])
+        : new(ScreenAction.Publish, []);
+
+    // A new item is Published or Pending. An edit that is flagged goes to Pending; an edit that
+    // passes leaves the status alone, so editing can't take an item out of review.
+    public static ContentStatus StatusFor(ScreenAction action, ContentStatus? current = null) =>
+        action == ScreenAction.HoldForReview ? ContentStatus.Pending : current ?? ContentStatus.Published;
+
+    // Plain text only: line endings become \n, HTML tags and comments are removed (never stored or
+    // returned), control characters other than newline and tab are dropped, and the result is
+    // trimmed. Length counts characters as Postgres does (code points), from 1 to max.
+    public static CleanedText Clean(string? raw, int max)
+    {
+        var text = (raw ?? "").Replace("\r\n", "\n").Replace('\r', '\n');
+        text = HtmlComment().Replace(text, "");
+        text = HtmlTag().Replace(text, "");
+        var kept = new StringBuilder(text.Length);
+        foreach (var rune in text.EnumerateRunes())
+            if (!Rune.IsControl(rune) || rune.Value is '\n' or '\t') kept.Append(rune.ToString());
+        text = kept.ToString().Trim();
+
+        var length = text.EnumerateRunes().Count();
+        return length == 0 ? new(null, PostingError.BodyEmpty)
+            : length > max ? new(null, PostingError.BodyTooLong)
+            : new(text, null);
+    }
+
+    // The machine code an endpoint returns as the problem's title: the name itself ("NotAMember",
+    // "PersonalDetailsWarning", "PostNotFound", ...), one style for every posting error.
+    public static string Code(PostingError e) =>
+        Enum.IsDefined(e) ? e.ToString() : throw new ArgumentOutOfRangeException(nameof(e), e, null);
+
+    // A tag starts with a letter, "/" or "!" right after "<", so "3 < 5" and "<3" stay as typed.
+    [GeneratedRegex(@"</?[A-Za-z!][^<>]*>", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
+    private static partial Regex HtmlTag();
+
+    [GeneratedRegex(@"<!--.*?-->", RegexOptions.Singleline | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
+    private static partial Regex HtmlComment();
+}

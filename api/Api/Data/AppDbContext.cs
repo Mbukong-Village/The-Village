@@ -24,6 +24,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<ScheduledJobRun> ScheduledJobRuns => Set<ScheduledJobRun>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<RoleRequest> RoleRequests => Set<RoleRequest>();
+    public DbSet<Post> Posts => Set<Post>();
+    public DbSet<PostComment> PostComments => Set<PostComment>();
+    public DbSet<PostLike> PostLikes => Set<PostLike>();
+    public DbSet<HouseRulesVersion> HouseRules => Set<HouseRulesVersion>();
+    public DbSet<HouseRulesAcceptance> HouseRulesAcceptances => Set<HouseRulesAcceptance>();
+    public DbSet<UserBlock> UserBlocks => Set<UserBlock>();
+    public DbSet<ContentReport> ContentReports => Set<ContentReport>();
 
     // Fixed IDs and stamps so the seed data is identical in every migration.
     private static readonly Role[] SeedRoles =
@@ -199,6 +206,97 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasIndex(r => r.Status);
             e.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(r => r.Role).WithMany().HasForeignKey(r => r.RoleId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        ConfigurePosting(b);
+    }
+
+    private static void ConfigurePosting(ModelBuilder b)
+    {
+        b.Entity<Post>(e =>
+        {
+            e.Property(p => p.Body).HasMaxLength(Post.MaxBodyLength);
+            e.Property(p => p.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property<uint>("xmin").IsRowVersion();
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("ck_posts_body", "char_length(btrim(body)) >= 1");
+                t.HasCheckConstraint("ck_posts_counts", "like_count >= 0 AND comment_count >= 0");
+            });
+            // The feed: a community's posts that aren't deleted, newest first.
+            e.HasIndex(p => new { p.CommunityId, p.CreatedAt, p.Id }, "ix_posts_feed").HasDatabaseName("ix_posts_feed")
+                .IsDescending(false, true, true).HasFilter("deleted_at IS NULL");
+            // The daily purge looks up deleted posts.
+            e.HasIndex(p => p.DeletedAt, "ix_posts_deleted").HasDatabaseName("ix_posts_deleted").HasFilter("deleted_at IS NOT NULL");
+            e.HasIndex(p => p.AuthorId);
+            e.HasOne<Community>().WithMany().HasForeignKey(p => p.CommunityId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<User>().WithMany().HasForeignKey(p => p.AuthorId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<PostComment>(e =>
+        {
+            e.ToTable("post_comments", t => t.HasCheckConstraint("ck_post_comments_body", "char_length(btrim(body)) >= 1"));
+            e.Property(c => c.Body).HasMaxLength(PostComment.MaxBodyLength);
+            e.Property(c => c.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property<uint>("xmin").IsRowVersion();
+            // One post's comments that aren't deleted, oldest first.
+            e.HasIndex(c => new { c.PostId, c.CreatedAt, c.Id }, "ix_post_comments_thread").HasDatabaseName("ix_post_comments_thread")
+                .HasFilter("deleted_at IS NULL");
+            e.HasIndex(c => c.DeletedAt, "ix_post_comments_deleted").HasDatabaseName("ix_post_comments_deleted").HasFilter("deleted_at IS NOT NULL");
+            e.HasIndex(c => c.AuthorId);
+            e.HasOne<Post>().WithMany().HasForeignKey(c => c.PostId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<User>().WithMany().HasForeignKey(c => c.AuthorId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<PostLike>(e =>
+        {
+            e.HasKey(l => new { l.PostId, l.UserId });
+            e.HasIndex(l => l.UserId);
+            e.HasOne<Post>().WithMany().HasForeignKey(l => l.PostId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<User>().WithMany().HasForeignKey(l => l.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<HouseRulesVersion>(e =>
+        {
+            e.ToTable("house_rules");
+            e.HasKey(h => h.Version);
+            e.Property(h => h.Version).ValueGeneratedNever();
+            e.Property(h => h.Text).HasMaxLength(20000);
+            e.HasData(new HouseRulesVersion
+            {
+                Version = 1,
+                Text = "[PLACEHOLDER] House rules: be kind, keep it about parenting, and never share a child's personal details.",
+                PublishedAt = new DateTimeOffset(2026, 12, 9, 0, 0, 0, TimeSpan.Zero),
+            });
+        });
+
+        b.Entity<HouseRulesAcceptance>(e =>
+        {
+            e.ToTable("house_rules_acceptances");
+            e.HasKey(a => new { a.UserId, a.Version });
+            e.HasOne<User>().WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<HouseRulesVersion>().WithMany().HasForeignKey(a => a.Version).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<UserBlock>(e =>
+        {
+            e.HasKey(x => new { x.BlockerId, x.BlockedId });
+            e.ToTable(t => t.HasCheckConstraint("ck_user_blocks_not_self", "blocker_id <> blocked_id"));
+            // "Who has blocked me?" is the other direction of the check.
+            e.HasIndex(x => x.BlockedId);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.BlockerId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.BlockedId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<ContentReport>(e =>
+        {
+            e.Property(r => r.TargetType).HasConversion<string>().HasMaxLength(20);
+            e.Property(r => r.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(r => r.Reason).HasMaxLength(50);
+            // "Does this item have an open report?" (the purge keeps reported content).
+            e.HasIndex(r => new { r.TargetType, r.TargetId }, "ix_content_reports_open").HasDatabaseName("ix_content_reports_open")
+                .HasFilter("status = 'Open'");
+            e.HasOne<User>().WithMany().HasForeignKey(r => r.ReporterId).OnDelete(DeleteBehavior.SetNull);
         });
     }
 }
