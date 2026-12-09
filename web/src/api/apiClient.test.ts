@@ -118,4 +118,35 @@ describe('apiClient', () => {
       expect(await api.getChild('nope').catch((e) => e)).toMatchObject({ status: 404, title: 'child_not_found' })
     })
   })
+  it('browses communities with only the filters given, and unwraps mine and suggested', async () => {
+    const page = { page: 1, pageSize: 20, total: 0, items: [] }
+    const { api, fetchFn } = setup(json(200, page), json(200, page), json(200, { items: [{ id: 'c1' }] }), json(200, { items: [] }))
+
+    expect(await api.browseCommunities({ q: 'sleep', kind: 'topic', ageRange: '', page: 2 })).toEqual(page)
+    await api.browseCommunities({})
+    expect(await api.myCommunities()).toEqual([{ id: 'c1' }])
+    expect(await api.suggestedCommunities()).toEqual([])
+
+    expect(fetchFn.mock.calls.map((c) => c[0])).toEqual([
+      'http://api.test/api/v1/communities?q=sleep&kind=topic&page=2',
+      'http://api.test/api/v1/communities',
+      'http://api.test/api/v1/communities/mine',
+      'http://api.test/api/v1/communities/suggested',
+    ])
+  })
+
+  it('joins and leaves with POST, and gets one community', async () => {
+    const c = { id: 'a b', isMember: true }
+    const { api, fetchFn } = setup(json(200, c), json(200, c), json(200, c))
+
+    await api.getCommunity('a b')
+    await api.joinCommunity('a b')
+    await api.leaveCommunity('a b')
+
+    expect(fetchFn.mock.calls.map((x) => [x[1]!.method, x[0]])).toEqual([
+      ['GET', 'http://api.test/api/v1/communities/a%20b'],
+      ['POST', 'http://api.test/api/v1/communities/a%20b/join'],
+      ['POST', 'http://api.test/api/v1/communities/a%20b/leave'],
+    ])
+  })
 })

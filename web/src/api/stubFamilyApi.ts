@@ -28,6 +28,11 @@ const wait = () => new Promise((r) => setTimeout(r, DELAY_MS))
 const load = (): StubDb => JSON.parse(localStorage.getItem(KEY) ?? '{}') as StubDb
 const save = (db: StubDb) => localStorage.setItem(KEY, JSON.stringify(db))
 
+/** The stub's children of a user (birth or due year and month), for the communities stub. */
+export function stubChildrenOf(userId: string): { birthYear: number; birthMonth: number }[] {
+  return (load()[userId] ?? []).map(({ birthYear, birthMonth }) => ({ birthYear, birthMonth }))
+}
+
 function parentId(): string {
   const me = stubSignedInUser()
   if (!me) throw new ApiError(401, 'unauthorized')

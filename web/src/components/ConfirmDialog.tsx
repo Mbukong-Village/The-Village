@@ -4,6 +4,8 @@ interface Props {
   title: string
   children: ReactNode
   confirmLabel: string
+  /** Shown on the confirm button while busy. */
+  busyLabel?: string
   busy?: boolean
   onConfirm: () => void
   onCancel: () => void
@@ -13,7 +15,7 @@ interface Props {
  * A modal confirmation. Focus starts on Cancel (the safe choice), Tab stays inside the dialog,
  * Escape cancels, and focus goes back to whatever opened it when it closes.
  */
-export function ConfirmDialog({ title, children, confirmLabel, busy, onConfirm, onCancel }: Props) {
+export function ConfirmDialog({ title, children, confirmLabel, busyLabel = 'Removing…', busy, onConfirm, onCancel }: Props) {
   const dialog = useRef<HTMLDivElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)
 
@@ -46,7 +48,7 @@ export function ConfirmDialog({ title, children, confirmLabel, busy, onConfirm, 
         <div className="dialog-actions">
           <button ref={cancel} type="button" className="btn btn-secondary" onClick={onCancel} disabled={busy}>Cancel</button>
           <button type="button" className="btn btn-danger" onClick={onConfirm} disabled={busy} aria-busy={busy || undefined}>
-            {busy ? 'Removing…' : confirmLabel}
+            {busy ? busyLabel : confirmLabel}
           </button>
         </div>
       </div>

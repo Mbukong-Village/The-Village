@@ -135,3 +135,36 @@ export interface FamilyGroups {
   groups: Group[]
   recentMoves: GroupMove[]
 }
+
+// Communities (GET /communities…). Never members: only a count and the caller's own status.
+export type CommunityKind = 'monthly' | 'topic'
+/** member · optedOut (left a Monthly community; can rejoin) · canJoin · notEligible (Monthly for another age). */
+export type MyStatus = 'member' | 'optedOut' | 'canJoin' | 'notEligible'
+
+export interface Community {
+  id: string
+  name: string
+  description: string | null
+  kind: CommunityKind
+  ageRanges: string[] // age range keys, e.g. '0-11m'
+  memberCount: number
+  isMember: boolean
+  myStatus: MyStatus
+  ageLabel: string | null // Monthly only: 'Expecting', '7 months', '3–5 years'
+  createdAt: string
+}
+
+export interface CommunityQuery {
+  q?: string
+  kind?: CommunityKind
+  ageRange?: string
+  page?: number
+  pageSize?: number
+}
+
+export interface CommunityPage {
+  page: number
+  pageSize: number
+  total: number
+  items: Community[]
+}

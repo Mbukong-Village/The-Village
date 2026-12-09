@@ -1,7 +1,8 @@
 import type { AuthApi } from './authApi'
+import type { CommunityApi } from './communityApi'
 import type { FamilyApi } from './familyApi'
 import {
-  ApiError, type Child, type ChildRequest, type Dashboard, type FamilyGroups, type Me, type RegisterRequest,
+  ApiError, type Child, type ChildRequest, type Community, type CommunityPage, type CommunityQuery, type Dashboard, type FamilyGroups, type Me, type RegisterRequest,
   type RegisterResult,  type UpdateProfileRequest,
 } from './types'
 
@@ -13,7 +14,7 @@ import {
  */
 export function createApiClient(
   baseUrl: string, fetchFn: typeof fetch = (...args) => fetch(...args),
-): AuthApi & FamilyApi {
+): AuthApi & FamilyApi & CommunityApi {
   const root = `${baseUrl.replace(/\/+$/, '')}/api/v1`
 
   async function request<T = void>(method: string, path: string, body?: unknown): Promise<T> {
@@ -53,7 +54,23 @@ export function createApiClient(
     removeChild: (id: string) => request('DELETE', `/family/children/${encodeURIComponent(id)}`),
     getDashboard: () => request<Dashboard>('GET', '/family/dashboard'),
     getGroups: () => request<FamilyGroups>('GET', '/family/groups'),
+
+    browseCommunities: (query: CommunityQuery) => request<CommunityPage>('GET', `/communities${queryString(query)}`),
+    myCommunities: async () => (await request<{ items: Community[] }>('GET', '/communities/mine')).items,
+    suggestedCommunities: async () => (await request<{ items: Community[] }>('GET', '/communities/suggested')).items,
+    getCommunity: (id: string) => request<Community>('GET', `/communities/${encodeURIComponent(id)}`),
+    joinCommunity: (id: string) => request<Community>('POST', `/communities/${encodeURIComponent(id)}/join`),
+    leaveCommunity: (id: string) => request<Community>('POST', `/communities/${encodeURIComponent(id)}/leave`),
   }
+}
+
+// "?q=sleep&kind=topic", leaving out empty values; "" when there are none.
+function queryString(query: CommunityQuery): string {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(query))
+    if (value !== undefined && value !== null && value !== '') params.set(key, String(value))
+  const s = params.toString()
+  return s ? `?${s}` : ''
 }
 
 interface Problem {

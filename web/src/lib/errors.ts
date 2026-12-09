@@ -10,6 +10,8 @@ export function friendlyError(err: unknown): string {
       case 'invalid_link': return 'This reset link is invalid or has expired. Request a new one below.'
       case 'child_limit_reached': return 'You can add up to 10 children to your family.'
       case 'child_not_found': return "We couldn't find that child's profile. It may have been removed."
+      case 'community_not_found': return 'This community is no longer available.'
+      case 'age_mismatch': return 'This community is for parents of children of a different age.'
     }
     if (err.status === 403) return 'Family profiles are for Parent accounts.'
     if (err.status === 429) return 'Too many attempts. Please wait a minute and try again.'

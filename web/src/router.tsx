@@ -10,6 +10,8 @@ import { VerifyEmailPage } from './pages/VerifyEmailPage'
 import { ProfileSetupPage } from './pages/ProfileSetupPage'
 import { FamilyDashboardPage } from './pages/FamilyDashboardPage'
 import { ChildProfilePage } from './pages/ChildProfilePage'
+import { CommunitiesPage } from './pages/CommunitiesPage'
+import { CommunityDetailPage } from './pages/CommunityDetailPage'
 
 export const routes = [
   {
@@ -17,7 +19,14 @@ export const routes = [
     children: [
       { element: <RedirectIfSignedIn />, children: [{ path: '/', element: <LandingPage /> }] },
       // Where every login lands.
-      { element: <RequireAuth />, children: [{ path: '/home', element: <FamilyDashboardPage /> }] },
+      {
+        element: <RequireAuth />,
+        children: [
+          { path: '/home', element: <FamilyDashboardPage /> },
+          { path: '/communities', element: <CommunitiesPage /> },
+          { path: '/communities/:id', element: <CommunityDetailPage /> },
+        ],
+      },
     ],
   },
   {
