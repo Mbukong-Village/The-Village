@@ -1,6 +1,7 @@
 import type { FamilyApi } from './familyApi'
 import { stubSignedInUser } from './stubAuthApi'
 import { ApiError, type Child, type ChildRequest, type Dashboard, type DashboardChild, type FamilyGroups, type GroupMove } from './types'
+import { monthlyCommunityId } from './stubCommunityApi'
 import {
   AGE_RANGES, MAX_CHILDREN, ageLabel, ageRangeFor, birthDateError, groupNameFor, monthsOld,
   nicknameError,
@@ -23,6 +24,14 @@ interface StubChild {
 type StubDb = Record<string, StubChild[]> // children keyed by the parent's user id
 
 const KEY = 'village.stub-family'
+
+// The Monthly community key for a group name ('Month 7' → 'month-7'), so group ids match stubCommunityApi's.
+function groupKey(name: string): string {
+  if (name === 'Expecting') return 'expecting'
+  const month = /^Month (\d+)$/.exec(name)
+  return month ? `month-${month[1]}` : `range-${AGE_RANGES.find((r) => r.label === name)!.key}`
+}
+
 const DELAY_MS = import.meta.env.MODE === 'test' ? 0 : 400
 const wait = () => new Promise((r) => setTimeout(r, DELAY_MS))
 const load = (): StubDb => JSON.parse(localStorage.getItem(KEY) ?? '{}') as StubDb
@@ -179,7 +188,7 @@ export const stubFamilyApi: FamilyApi = {
       ages.map(moveThisMonth).filter((m): m is GroupMove => !!m).map((m) => [`${m.from}>${m.to}`, m]),
     ).values()]
     return {
-      groups: names.map((name) => ({ id: `stub-${name}`, name, kind: 'monthly' as const, joinedAt: now })),
+      groups: names.map((name) => ({ id: monthlyCommunityId(groupKey(name)), name, kind: 'monthly' as const, joinedAt: now })),
       recentMoves,
     }
   },

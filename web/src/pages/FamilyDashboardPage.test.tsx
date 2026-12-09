@@ -55,6 +55,19 @@ describe('Family Dashboard', () => {
     expect(within(groups).getByText('You moved to Month 7 this month')).toBeInTheDocument()
   })
 
+  it.each([['Seven', 7, 'Month 7'], ['Bump', -2, 'Expecting'], ['Four', 50, '3–5 years']])(
+    'opens the Community Detail page from a group (%s)', async (nickname, months, group) => {
+      await signInDemo()
+      await addChild(nickname, months)
+      const { user } = renderApp('/home')
+
+      const groups = await screen.findByRole('region', { name: 'Your groups' })
+      await user.click(await within(groups).findByRole('link', { name: new RegExp(`^${group}`) }))
+
+      expect(await screen.findByRole('heading', { level: 1, name: group })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Leave' })).toBeInTheDocument()
+    })
+
   it('shows skeletons while loading instead of a blank screen', async () => {
     await signInDemo()
     vi.spyOn(familyApi, 'getDashboard').mockReturnValue(new Promise(() => {}))

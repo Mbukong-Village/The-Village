@@ -56,7 +56,15 @@ Bugs caused by those differences would only show up in Azure.
 
 **Cost:** the API needs the database when it starts, and changing the Admin list means restarting the API.
 
-## 5. Testing approach
+## 5. New accounts don't verify their email (for now)
+
+**Choice:** `Auth:RequireEmailVerification` is `false`, so sign-up makes an active account and the web app logs the new user in. The verify-email flow is still there and comes back with `true`. Emails on the `Admin:Emails` list must always verify before they get Admin.
+
+**Why:** there's no real email service yet (links only go to the API log), and people trying the app couldn't get past sign-up.
+
+**Cost:** anyone can sign up with an address they don't own. Turn verification back on once Azure Communication Services sends real email.
+
+## 6. Testing approach
 
 - **API:** integration tests run the real app against a real Postgres started by Testcontainers. They're slower than in-memory tests, but they exercise real SQL, migrations, cookies and authorization.
 - **Web:** page tests run the real routes and forms against an in-browser stub of the API. The API client itself is tested separately with a fake `fetch`.

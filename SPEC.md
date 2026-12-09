@@ -7,8 +7,8 @@ Scope: Sprint 1 of `mvp.md`. Sprint 0 constraints: Azure hosting, Terraform-mana
 
 | # | Story | Acceptance criteria |
 |---|-------|---------------------|
-| 1 | **Register:** As a visitor, I want to create an account with email, password, date of birth and my role (Parent, Mentor or Specialist) so I can use the app. | Email is unique; password ≥ 8 chars with upper, lower, digit and symbol; date of birth required; anyone under 10 is refused and told a parent must add them; Parent is granted at once, Mentor or Specialist creates a pending role request; a verification email is sent; the account stays `pending` until verified. |
-| 2 | **Login:** As a user, I want to log in so I can reach my account. | Only verified accounts can log in; web gets an HttpOnly session cookie, mobile gets an access token and a refresh token; a wrong password gives a generic error; 5 failures lock the account for 15 min; more than 10 attempts a minute from one IP get `429`. |
+| 1 | **Register:** As a visitor, I want to create an account with email, password, date of birth and my role (Parent, Mentor or Specialist) so I can use the app. | Email is unique; password ≥ 8 chars with upper, lower, digit and symbol; date of birth required; anyone under 10 is refused and told a parent must add them; Parent is granted at once, Mentor or Specialist creates a pending role request; the account is active at once and the web app logs the new user in (email verification is off by default; with `Auth:RequireEmailVerification` on, a verification email is sent and the account stays `pending` until verified; emails on the `Admin:Emails` list must always verify). |
+| 2 | **Login:** As a user, I want to log in so I can reach my account. | When verification is on, only verified accounts can log in; web gets an HttpOnly session cookie, mobile gets an access token and a refresh token; a wrong password gives a generic error; 5 failures lock the account for 15 min; more than 10 attempts a minute from one IP get `429`. |
 | 3 | **Logout:** As a user, I want to log out so no one else can use my session. | Web: the cookie is cleared. Mobile: refresh tokens on all the user's devices stop working (access tokens expire within 15 min). Protected calls then return 401. |
 | 4 | **Forgot password:** As a user, I want to reset a forgotten password by email. | The response is the same whether or not the email exists; the link is single-use and expires in 30 min; a reset revokes all sessions. |
 | 5 | **Profile setup:** As a new user, I want to complete my profile after first login so others know who I am. | First name, last name and display name required; phone and photo optional; `profile_completed_at` is set; the user is sent to setup until it's done; the profile can be edited later. |
@@ -30,7 +30,7 @@ Scope: Sprint 1 of `mvp.md`. Sprint 0 constraints: Azure hosting, Terraform-mana
 
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
-| POST | `/auth/register` | — | Create account, send verification email |
+| POST | `/auth/register` | — | Create account; returns `status` `active`, or `pending_verification` (and sends the email) when verification is required |
 | POST | `/auth/verify-email` | — | Confirm email with a token |
 | POST | `/auth/login` | — | `?useCookies=true`: set session cookie (web). Otherwise return access token (15 min) and refresh token (14 days) |
 | POST | `/auth/refresh` | refresh | Rotate tokens |
@@ -65,7 +65,7 @@ Web clients use Identity's session cookie (HttpOnly, Secure, SameSite=Lax, 14 da
 1. One community: the app is the village. There is no village entity, and roles are app-wide.
 2. Roles are Parent, Mentor, Specialist, Moderator and Admin. Users pick Parent, Mentor or Specialist at sign-up; Mentor and Specialist need Admin approval. Only Parents manage child profiles; children have no login.
 3. Anyone under 10 (by date of birth) must be a child profile under a parent.
-4. Sign-in is email and password only, and email must be verified before login.
+4. Sign-in is email and password only. *Changed in Sprint 3:* email verification is off by default (`Auth:RequireEmailVerification=false`), so new accounts can use the app straight away; the verify-email flow stays and is switched back on with that setting. Emails on the Admin list must still verify before they get Admin.
 5. Identity is our own: ASP.NET Core Identity (no Entra External ID), using its built-in cookie for web and its bearer/refresh tokens for mobile. Tokens are opaque (Data Protection), not JWTs, so production needs a shared, persisted Data Protection key ring. Verification, reset and set-password links use Identity's token providers, so no token table is needed for them.
 6. Tokens: access 15 min, refresh 14 days. Lockout: 15 min after 5 failed logins. Password: 8+ characters with an uppercase letter, a lowercase letter, a digit and a symbol.
 7. Stack: Azure Database for PostgreSQL (EF Core + Npgsql); Azure Communication Services for email.
@@ -164,74 +164,81 @@ A child in a response: `id`, `nickname`, `birthYear`, `birthMonth`, `isExpecting
 
 ---
 
-# SPEC: Sprint 3: Community Foundation
+# SPEC: Sprint 3: Community Foundation (partly built)
 
 Scope (from `mvp.md`): **Frontend:** Community List, Group Detail, Community Discovery. **App tier:** Community Logic, Membership Workflows. **Backend:** Community Service, Group APIs. **Deliverables:** Join Community, Leave Community, Browse Communities.
 
-Nothing in this section is built yet. Where something depends on an open question it is marked **(assumed, Qn)**.
+**Built:** browse, search, detail, suggestions, "my communities", Join and Leave (API and web), with membership events and age-range tags. **Not built yet:** the Admin endpoints (create, edit, archive, restore) and the audit log (Stories 26–27). Answers given in review are marked **(decided)**; guesses still waiting for an answer are marked **(assumed, Qn)**.
 
 ## How Sprint 2's monthly groups become communities
 
-They already are: Sprint 2 built the Monthly groups in the `communities` table with kind `Monthly`, so Sprint 3 needs **no rename or data migration**. Sprint 3 adds:
-- **Topic communities**, created by Admins (e.g. "Sleep", "Feeding", "Single parents");
-- browsing, searching, a detail page, discovery, and **Join / Leave** for both kinds;
-- member counts.
+They already were: Sprint 2 built the Monthly groups in the `communities` table with kind `Monthly`, so Sprint 3 needed **no rename or data migration**. Sprint 3 added:
+- **Topic communities.** Eight are seeded with fixed ids and `[PLACEHOLDER]` descriptions (`Data/CommunitySeed.cs`): Sleep, Feeding and Nutrition, Potty Training, Working Parents, Starting School, Screen Time, Health and Wellbeing, Parent Self-care. Admins will create more once the Admin endpoints exist.
+- **Age-range tags** on communities (`0-11m`, `12-35m`, `3-5y`, ...; the same ranges as the journey engine), used by the age filter and by suggestions.
+- browsing, searching, a detail page, suggestions, and **Join / Leave** for both kinds, with member counts.
 
 The daily job keeps maintaining Monthly memberships exactly as in Sprint 2. Topic memberships are never touched by it.
 
 ## Rules
 
 1. **Two kinds:** Monthly (age-based, maintained by the system) and Topic (subject-based, joined by choice).
-2. **Admins create communities.** Admins create, edit and archive Topic communities. Monthly communities come from the `Cohorts:HighestMonth` setting, not from Admins (assumed, Q1).
+2. **Admins create communities.** Admins will create, edit and archive Topic communities only (`409 not_a_topic` for a Monthly one). Monthly communities come from the `Cohorts:HighestMonth` setting, not from Admins (assumed, Q1).
 3. **Topic communities are joined instantly:** no approval, no waiting list.
-4. **Leaving a Monthly community stops automatic adding** (`opted_out = true`). The parent can **rejoin only a Monthly community that matches one of their children's current age**; rejoining clears the opt-out. When the child grows past it, the membership ends as usual.
+4. **Leaving a Monthly community stops automatic adding** (`opted_out = true`), and the daily job respects it. The parent can **rejoin only a Monthly community that matches one of their children's current age** (`409 age_mismatch` otherwise); rejoining clears the opt-out. When the child grows past it, the membership ends as usual. Every Monthly community is listed, but only the parent's own month offers Join (decided).
 5. **Members are never listed, only counted.** No endpoint returns who is in a community.
-6. **Archiving:** an Admin archives a community. Everyone's membership ends, so members are no longer part of it, but **anyone can rejoin later if they want** (for a Monthly community, only with a child of the matching age). Archived communities are not suggested and are shown with an "Archived" label (assumed, Q2).
+6. **Who can use communities (decided):** Parents see both kinds. Mentors, Specialists, Moderators and Admins see Topic communities only; Monthly communities are `404` for them. Accounts with no approved role yet (for example a pending Mentor) get `403`, and the web app says communities open once the account is approved.
+7. **Archiving (decided):** archived communities are hidden from every list and are `404` everywhere, including Join. Archiving will end every current membership (recorded with cause `Archive`); restoring brings the community back, and anyone can rejoin.
+8. **Every join and leave is recorded** in `community_membership_events`: cause `Manual` (the parent), `Automatic` (the daily job) or `Archive`.
 
 ## User stories
 
-| # | Story | Acceptance criteria |
-|---|-------|---------------------|
-| 18 | **Browse communities:** As a member, I want to see the communities I can join. | A paged list (20 per page) with name, kind, short description, member count and whether I'm a member. Filter by kind. Monthly communities are listed, but only those matching my children show "Join" (assumed, Q3). |
-| 19 | **Search:** As a member, I want to find a community by name or topic. | Case-insensitive search on name and description; at least 2 characters; results paged like the list; an empty result says so and suggests browsing. |
-| 20 | **Community detail:** As a member, I want to see what a community is about before joining. | Name, kind, description, member count, created date, and my status: member, opted out, can join, or why I can't (e.g. "For parents of children aged 7 months"). Never a member list. Posts arrive in Sprint 4. |
-| 21 | **Discovery:** As a parent, I want suggestions. | "Suggested for you": my children's Monthly communities I'm not in (including opted-out ones, with Rejoin), then the Topic communities with the most members that I'm not in. No archived communities. |
-| 22 | **Join a Topic community:** As a member, I want to join with one tap. | Joins at once; joining again does nothing; the count goes up by one. |
-| 23 | **Leave a community:** As a member, I want to leave a community I don't want. | Topic: the membership ends; I can rejoin any time. Monthly: the membership ends and I'm not added back automatically; a note explains how to rejoin. The count goes down by one. |
-| 24 | **Rejoin a Monthly community:** As a parent, I want to go back to my child's age group. | Allowed only while one of my children is that age (`409 age_mismatch` otherwise); clears the opt-out. |
-| 25 | **My communities:** As a member, I want to see every community I'm in. | Monthly and Topic together, with the Sprint 2 move notes for Monthly ones. Replaces "Your groups" on the dashboard. |
-| 26 | **Create and edit (Admin):** As an Admin, I want to create and edit Topic communities. | Name (unique, 3–100 characters), description (up to 500). Only Admins (`403` otherwise). |
-| 27 | **Archive (Admin):** As an Admin, I want to archive a community. | Ends every current membership (recorded), marks it archived; members may rejoin later. Un-archive is possible (assumed, Q2). |
+| # | Story | Acceptance criteria | Status |
+|---|-------|---------------------|--------|
+| 18 | **Browse communities:** As a member, I want to see the communities I can join. | A paged list (20 per page) sorted by name with numbers in order (Month 2 before Month 10), with name, kind, short description, age tags, member count and whether I'm a member. Filter by kind and by age range. | Built |
+| 19 | **Search:** As a member, I want to find a community by name or topic. | Case-insensitive search on name and description; 2–100 characters; results paged like the list; an empty result says so. The web app searches 0.5 s after typing stops. | Built |
+| 20 | **Community detail:** As a member, I want to see what a community is about before joining. | Name, kind, description, age tags, member count and my status: member, opted out (Rejoin), can join, or why I can't (e.g. "For parents of children aged 7 months"). Monthly communities explain: "You are added automatically as your child grows. If you leave, we will not add you again." Never a member list. An empty "Posts" panel is marked for Sprint 4. Unknown or archived: "This community isn't available". | Built |
+| 21 | **Discovery:** As a parent, I want suggestions. | "Suggested for you": Topic communities tagged with one of my children's age ranges that I'm not in, most members first, at most 6. None without children. No archived communities. | Built |
+| 22 | **Join a Topic community:** As a member, I want to join with one tap. | Joins at once; joining again does nothing; the count goes up by one. The web app updates straight away and rolls back with a message if the request fails. | Built |
+| 23 | **Leave a community:** As a member, I want to leave a community I don't want. | Asks for confirmation. Topic: the membership ends; I can rejoin any time. Monthly: the membership ends and I'm not added back automatically. The count goes down by one; leaving twice is not an error. | Built |
+| 24 | **Rejoin a Monthly community:** As a parent, I want to go back to my child's age group. | Allowed only while one of my children is that age (`409 age_mismatch` otherwise); clears the opt-out. | Built |
+| 25 | **My communities:** As a member, I want to see every community I'm in. | Monthly first (with a small "Monthly" label), then Topic by name. The dashboard keeps "Your groups"; each group opens its community page. | Built |
+| 26 | **Create and edit (Admin):** As an Admin, I want to create and edit Topic communities. | Name (unique ignoring case, 3–60 characters), description (up to 500), age tags. Only Admins (`403` otherwise). Every Admin action goes in an audit log. | Not built |
+| 27 | **Archive and restore (Admin):** As an Admin, I want to archive a community. | `DELETE` archives instead of deleting: ends every current membership (recorded), hides the community. Restore brings it back. Audited. | Not built |
 
 ## API endpoints (all under `/api/v1`)
 
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
-| GET | `/communities?kind=&q=&page=&pageSize=` | signed in | Browse and search (Stories 18–19) |
-| GET | `/communities/{id}` | signed in | Detail with member count and my status (Story 20) |
-| GET | `/communities/suggested` | signed in | Discovery (Story 21) |
-| POST | `/communities/{id}/join` | signed in | Join a Topic, or rejoin a matching Monthly (Stories 22, 24) |
-| POST | `/communities/{id}/leave` | signed in | Leave; for Monthly also opts out (Story 23) |
-| GET | `/users/me/communities` | signed in | Every community I'm in, with recent moves (Story 25) |
-| POST / PUT | `/admin/communities` · `/admin/communities/{id}` | Admin | Create / edit a Topic community (Story 26) |
-| POST | `/admin/communities/{id}/archive` · `/unarchive` | Admin | Archive or restore (Story 27) |
+| GET | `/communities?q=&kind=&ageRange=&page=&pageSize=` | community role | Browse and search (Stories 18–19). `kind` is `monthly` or `topic`; `pageSize` 1–50, default 20 |
+| GET | `/communities/{id}` | community role | Detail with member count and my status (Story 20) |
+| GET | `/communities/mine` | community role | Every community I'm in (Story 25) |
+| GET | `/communities/suggested` | community role | Suggestions (Story 21) |
+| POST | `/communities/{id}/join` | community role | Join a Topic, or rejoin a matching Monthly (Stories 22, 24). Rate-limited |
+| POST | `/communities/{id}/leave` | community role | Leave; for Monthly also opts out (Story 23). Rate-limited |
+| POST | `/admin/communities` | Admin | Create a Topic community (Story 26). **Not built** |
+| PUT | `/admin/communities/{id}` | Admin | Edit a Topic community (Story 26). **Not built** |
+| DELETE | `/admin/communities/{id}` | Admin | Archive (Story 27). **Not built** |
+| POST | `/admin/communities/{id}/restore` | Admin | Restore (Story 27). **Not built** |
 
-A community in a response: `id`, `name`, `description`, `kind`, `memberCount`, `archived`, `myStatus` (`member` / `optedOut` / `canJoin` / `notEligible`), and for Monthly `ageLabel` (e.g. "7 months"). **No response ever contains members, user ids or child details.** Errors: `404 community_not_found`, `409 age_mismatch`, `409 name_taken`. Joining or leaving twice is not an error. `GET /family/groups` stays for compatibility.
+"Community role" is the `CommunityMember` policy: Parent, Mentor, Specialist, Moderator or Admin. Join and leave share a per-user limit, `RateLimits:MembershipChangesPerMinute` (30).
 
-## Database changes
+A community in a response: `id`, `name`, `description`, `kind` (`monthly` / `topic`), `ageRanges` (tag codes), `memberCount`, `isMember`, `myStatus` (`member` / `optedOut` / `canJoin` / `notEligible`), `ageLabel` (Monthly only, e.g. "7 months") and `createdAt`. Browse returns `{ page, pageSize, total, items }`; mine and suggested return `{ items }`; join and leave return the updated community. **No response ever contains members, user ids or child details.** Errors: `400` validation problems (`kind`, `q`, `ageRange`), `404 community_not_found` (unknown, archived, or Monthly for a non-parent), `409 age_mismatch`. Joining or leaving twice is not an error. `GET /family/groups` stays, and its group ids are community ids.
 
-- **communities:** add a trigram index on `name` and `description` for search (`pg_trgm` extension), and a unique index on `lower(name)` for Topic communities. Archiving sets `archived_at` (already there); un-archiving clears it.
-- **community_memberships:** no new columns. Topic joins use `source = Joined`; leaving sets `left_at` (and `opted_out` for Monthly). Add a partial index on `community_id` where `left_at is null` so member counts stay fast.
-- **cohort_move_events:** also record manual joins, leaves and archive removals for Monthly communities, so "My communities" can explain changes.
-- **`CohortService`:** treat archived communities as not usable (already the case) and keep skipping opted-out ones; rejoining a Monthly community clears `opted_out`.
+## Database (built)
+
+- **communities:** trigram GIN indexes on `name` and `description` (`pg_trgm`) for search; a unique index on `lower(name)` for Topic communities; an ICU collation `natural_sort` (`und-u-kn-true`) so names sort with numbers in order. `archived_at` marks archived communities.
+- **community_age_ranges:** `community_id`, `age_range_code` (checked against the engine's age ranges).
+- **community_memberships:** no new columns. Topic joins use `source = Joined`; leaving sets `left_at` (and `opted_out` for Monthly). A partial index on `community_id` where `left_at is null` keeps member counts fast.
+- **community_membership_events:** `user_id`, `community_id`, `type` (Joined / Left), `cause` (Manual / Automatic / Archive), `occurred_at`. `cohort_move_events` stays for the dashboard's move notes.
+- **To build with the Admin endpoints:** an `audit_log` table for Admin actions (community create, edit, archive, restore; also role changes and the manual reconcile run).
 
 ## Questions for you
 
-1. **Monthly communities and Admins:** Admins create communities; should they also be able to rename or describe the Monthly ones (e.g. a description for "Month 7"), or only Topic ones?
-2. **Archive details:** should archived communities stay visible in the list (with an "Archived" label) so people can rejoin, or be hidden except by direct link? And can an Admin un-archive?
-3. **Who can browse and join:** Parents only, or Mentors and Specialists too? Should they see Monthly communities at all?
+1. **Monthly communities and Admins:** should Admins also be able to rename or describe the Monthly ones (e.g. a description for "Month 7"), or only Topic ones? Assumed: Topic only.
+2. ~~Archive details~~ Decided: archived communities are hidden and `404`; Admins can restore.
+3. ~~Who can browse and join~~ Decided: Parents see both kinds; Mentors and Specialists keep access to Topic communities only.
 4. **Small counts:** a count of 1 or 2 in a Monthly community could identify a family. Show "Fewer than 5" below 5 members?
-5. **Joining Monthly by hand:** besides rejoining after opting out, can a parent join a Monthly community their children don't match (for example a younger age they've just left)? Assumed: no.
+5. ~~Joining Monthly by hand~~ Decided: only the month matching a child's current age.
 6. **Topic size:** any limit on how many Topic communities a parent can join?
-7. **Search scope:** name and description only, or also tags or categories (e.g. Health, Sleep)?
-8. **Platform:** web first again, with mobile later?
+7. **Search scope:** name and description, plus an age-range filter on tags. Are categories (e.g. Health, Sleep) also wanted?
+8. **Platform:** web first again, with mobile later? (Built web first.)

@@ -173,8 +173,10 @@ function GroupList({ groups: { groups, recentMoves } }: { groups: FamilyGroups }
           const note = noteFor(g.name)
           return (
             <li key={g.id}>
-              <span className="group-name">{g.name}</span>
-              {note && <span className="group-note">{describeMove(note)}</span>}
+              <Link className="group-link" to={`/communities/${g.id}`}>
+                <span className="group-name">{g.name}</span>
+                {note && <span className="group-note">{describeMove(note)}</span>}
+              </Link>
             </li>
           )
         })}
