@@ -34,6 +34,17 @@ public static class TestApi
         return email;
     }
 
+    // A Mentor or Specialist the Admin has approved (granted the role); returns the email. Sign in
+    // after this so the session carries the role.
+    public static async Task<string> ApprovedAsync(this ApiFactory factory, string role)
+    {
+        var email = await factory.CreateUserAsync(role);
+        var me = await (await (await factory.CookieClientAsync(email)).GetAsync("/api/v1/users/me")).JsonAsync();
+        var admin = await factory.CookieClientAsync(await factory.AdminEmailAsync());
+        (await admin.PutAsJsonAsync($"/api/v1/users/{me.GetProperty("id").GetGuid()}/roles", new[] { role })).EnsureSuccessStatusCode();
+        return email;
+    }
+
     private static readonly SemaphoreSlim AdminLock = new(1, 1);
     private static bool _adminCreated;
 

@@ -55,6 +55,22 @@ public class CommunityMembership
     public Community Community { get; set; } = null!;
 }
 
+public enum MembershipEventType { Joined, Left }
+
+// How a membership changed: by the member, by the daily job (a child's age), or by an Admin archiving.
+public enum MembershipEventCause { Manual, Automatic, Archive }
+
+// One row for every join and leave, of any community, for the feed and analytics. Append-only.
+public class CommunityMembershipEvent
+{
+    public Guid Id { get; set; }
+    public Guid UserId { get; set; }
+    public Guid CommunityId { get; set; }
+    public MembershipEventType Type { get; set; }
+    public MembershipEventCause Cause { get; set; }
+    public DateTimeOffset OccurredAt { get; set; }
+}
+
 // A change to a parent's Monthly communities: a move (from and to), a join (no from) or a leave (no to).
 public class CohortMoveEvent
 {

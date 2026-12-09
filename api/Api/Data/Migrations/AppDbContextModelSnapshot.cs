@@ -16,15 +16,17 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261208231016_CommunityAgeRanges";
+    public override string LastMigrationId => "20261208234521_NaturalNameCollation";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder
+            .HasAnnotation("Npgsql:CollationDefinition:natural_sort", "und-u-kn-true,und-u-kn-true,icu,True")
             .HasAnnotation("ProductVersion", "11.0.0")
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+        NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
         modelBuilder.Entity("Api.Data.Entities.Child", b =>
@@ -180,7 +182,101 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("Kind", "SortOrder")
                     .HasDatabaseName("ix_communities_kind_sort_order");
 
+                var index = b.HasIndex(new[] { "Description" }, "ix_communities_description_trgm")
+                    .HasDatabaseName("ix_communities_description_trgm");
+
+                NpgsqlIndexBuilderExtensions.HasMethod(index, "gin");
+                NpgsqlIndexBuilderExtensions.HasOperators(index, new[] { "gin_trgm_ops" });
+
+                var index0 = b.HasIndex(new[] { "Name" }, "ix_communities_name_trgm")
+                    .HasDatabaseName("ix_communities_name_trgm");
+
+                NpgsqlIndexBuilderExtensions.HasMethod(index0, "gin");
+                NpgsqlIndexBuilderExtensions.HasOperators(index0, new[] { "gin_trgm_ops" });
+
                 b.ToTable("communities");
+
+                b.HasData(
+                    new
+                    {
+                        Id = new Guid("7e57c0de-0000-4000-8000-000000000001"),
+                        CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 8, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                        Description = "[PLACEHOLDER] Naps, night waking, routines and getting some rest yourself.",
+                        IsActive = true,
+                        Kind = "Topic",
+                        Name = "Sleep",
+                        SortOrder = 1
+                    },
+                    new
+                    {
+                        Id = new Guid("7e57c0de-0000-4000-8000-000000000002"),
+                        CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 8, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                        Description = "[PLACEHOLDER] Breast, bottle, first foods and fussy eaters.",
+                        IsActive = true,
+                        Kind = "Topic",
+                        Name = "Feeding and Nutrition",
+                        SortOrder = 2
+                    },
+                    new
+                    {
+                        Id = new Guid("7e57c0de-0000-4000-8000-000000000003"),
+                        CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 8, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                        Description = "[PLACEHOLDER] Getting ready, accidents and what worked for other families.",
+                        IsActive = true,
+                        Kind = "Topic",
+                        Name = "Potty Training",
+                        SortOrder = 3
+                    },
+                    new
+                    {
+                        Id = new Guid("7e57c0de-0000-4000-8000-000000000004"),
+                        CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 8, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                        Description = "[PLACEHOLDER] Childcare, going back to work and balancing it all.",
+                        IsActive = true,
+                        Kind = "Topic",
+                        Name = "Working Parents",
+                        SortOrder = 4
+                    },
+                    new
+                    {
+                        Id = new Guid("7e57c0de-0000-4000-8000-000000000005"),
+                        CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 8, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                        Description = "[PLACEHOLDER] Getting ready for school and the first year.",
+                        IsActive = true,
+                        Kind = "Topic",
+                        Name = "Starting School",
+                        SortOrder = 5
+                    },
+                    new
+                    {
+                        Id = new Guid("7e57c0de-0000-4000-8000-000000000006"),
+                        CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 8, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                        Description = "[PLACEHOLDER] Phones, tablets and TV: how much, when and what.",
+                        IsActive = true,
+                        Kind = "Topic",
+                        Name = "Screen Time",
+                        SortOrder = 6
+                    },
+                    new
+                    {
+                        Id = new Guid("7e57c0de-0000-4000-8000-000000000007"),
+                        CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 8, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                        Description = "[PLACEHOLDER] Everyday health questions, checkups and growing well.",
+                        IsActive = true,
+                        Kind = "Topic",
+                        Name = "Health and Wellbeing",
+                        SortOrder = 7
+                    },
+                    new
+                    {
+                        Id = new Guid("7e57c0de-0000-4000-8000-000000000008"),
+                        CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 8, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                        Description = "[PLACEHOLDER] Looking after yourself while you look after them.",
+                        IsActive = true,
+                        Kind = "Topic",
+                        Name = "Parent Self-care",
+                        SortOrder = 8
+                    });
             });
 
         modelBuilder.Entity("Api.Data.Entities.CommunityAgeRange", b =>
@@ -203,6 +299,198 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("community_age_ranges", t =>
                     {
                         t.HasCheckConstraint("ck_community_age_ranges_age_range_code", "age_range_code IN ('expecting', '0-11m', '12-35m', '3-5y', '6-8y', '9-12y', '13-17y')");
+                    });
+
+                b.HasData(
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000001"),
+                        AgeRangeCode = "expecting"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000001"),
+                        AgeRangeCode = "0-11m"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000001"),
+                        AgeRangeCode = "12-35m"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000001"),
+                        AgeRangeCode = "3-5y"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000002"),
+                        AgeRangeCode = "expecting"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000002"),
+                        AgeRangeCode = "0-11m"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000002"),
+                        AgeRangeCode = "12-35m"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000002"),
+                        AgeRangeCode = "3-5y"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000003"),
+                        AgeRangeCode = "12-35m"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000003"),
+                        AgeRangeCode = "3-5y"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000004"),
+                        AgeRangeCode = "expecting"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000004"),
+                        AgeRangeCode = "0-11m"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000004"),
+                        AgeRangeCode = "12-35m"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000004"),
+                        AgeRangeCode = "3-5y"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000004"),
+                        AgeRangeCode = "6-8y"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000004"),
+                        AgeRangeCode = "9-12y"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000004"),
+                        AgeRangeCode = "13-17y"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000005"),
+                        AgeRangeCode = "3-5y"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000005"),
+                        AgeRangeCode = "6-8y"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000006"),
+                        AgeRangeCode = "12-35m"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000006"),
+                        AgeRangeCode = "3-5y"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000006"),
+                        AgeRangeCode = "6-8y"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000006"),
+                        AgeRangeCode = "9-12y"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000006"),
+                        AgeRangeCode = "13-17y"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000007"),
+                        AgeRangeCode = "expecting"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000007"),
+                        AgeRangeCode = "0-11m"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000007"),
+                        AgeRangeCode = "12-35m"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000007"),
+                        AgeRangeCode = "3-5y"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000007"),
+                        AgeRangeCode = "6-8y"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000007"),
+                        AgeRangeCode = "9-12y"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000007"),
+                        AgeRangeCode = "13-17y"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000008"),
+                        AgeRangeCode = "expecting"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000008"),
+                        AgeRangeCode = "0-11m"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000008"),
+                        AgeRangeCode = "12-35m"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000008"),
+                        AgeRangeCode = "3-5y"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000008"),
+                        AgeRangeCode = "6-8y"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000008"),
+                        AgeRangeCode = "9-12y"
+                    },
+                    new
+                    {
+                        CommunityId = new Guid("7e57c0de-0000-4000-8000-000000000008"),
+                        AgeRangeCode = "13-17y"
                     });
             });
 
@@ -255,7 +543,54 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsUnique()
                     .HasDatabaseName("ix_community_memberships_user_id_community_id");
 
+                b.HasIndex(new[] { "CommunityId" }, "ix_community_memberships_current")
+                    .HasDatabaseName("ix_community_memberships_current")
+                    .HasFilter("left_at IS NULL");
+
                 b.ToTable("community_memberships");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.CommunityMembershipEvent", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("Cause")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("cause");
+
+                b.Property<Guid>("CommunityId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("community_id");
+
+                b.Property<DateTimeOffset>("OccurredAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("occurred_at");
+
+                b.Property<string>("Type")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("type");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_community_membership_events");
+
+                b.HasIndex("CommunityId", "OccurredAt")
+                    .HasDatabaseName("ix_community_membership_events_community_id_occurred_at");
+
+                b.HasIndex("UserId", "OccurredAt")
+                    .HasDatabaseName("ix_community_membership_events_user_id_occurred_at");
+
+                b.ToTable("community_membership_events");
             });
 
         modelBuilder.Entity("Api.Data.Entities.Family", b =>
@@ -1107,6 +1442,23 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("fk_community_memberships_users_user_id");
 
                 b.Navigation("Community");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.CommunityMembershipEvent", b =>
+            {
+                b.HasOne("Api.Data.Entities.Community", null)
+                    .WithMany()
+                    .HasForeignKey("CommunityId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_community_membership_events_communities_community_id");
+
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_community_membership_events_users_user_id");
             });
 
         modelBuilder.Entity("Api.Data.Entities.Family", b =>

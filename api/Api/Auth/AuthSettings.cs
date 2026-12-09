@@ -30,8 +30,11 @@ public class RateLimitSettings
     public const string Login = "login";
     public const string Register = "register";
     public const string ForgotPassword = "forgot-password";
+    public const string Membership = "membership";
 
     public int LoginPerMinute { get; set; } = 10;
     public int RegisterPerHour { get; set; } = 5;
     public int ForgotPasswordPerHour { get; set; } = 5;
+    // Joins and leaves per signed-in user.
+    public int MembershipChangesPerMinute { get; set; } = 30;
 }

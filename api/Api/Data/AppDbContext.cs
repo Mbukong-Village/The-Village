@@ -19,6 +19,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Community> Communities => Set<Community>();
     public DbSet<CommunityMembership> CommunityMemberships => Set<CommunityMembership>();
     public DbSet<CommunityAgeRange> CommunityAgeRanges => Set<CommunityAgeRange>();
+    public DbSet<CommunityMembershipEvent> CommunityMembershipEvents => Set<CommunityMembershipEvent>();
     public DbSet<CohortMoveEvent> CohortMoveEvents => Set<CohortMoveEvent>();
     public DbSet<ScheduledJobRun> ScheduledJobRuns => Set<ScheduledJobRun>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
@@ -46,6 +47,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
+        // Trigram indexes make "contains" search on community names and descriptions fast.
+        b.HasPostgresExtension("pg_trgm");
+        // Numeric-aware ordering for community names ("Month 2" before "Month 10").
+        b.HasCollation(Api.Communities.CommunityService.NaturalCollation, locale: "und-u-kn-true", provider: "icu", deterministic: true);
 
         b.Entity<User>(e =>
         {
@@ -126,6 +131,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasOne<User>().WithMany().HasForeignKey(c => c.CreatedByUserId).OnDelete(DeleteBehavior.SetNull);
             e.Ignore(c => c.IsArchived);
             e.HasMany(c => c.AgeRanges).WithOne().HasForeignKey(r => r.CommunityId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(c => c.Name, "ix_communities_name_trgm").HasDatabaseName("ix_communities_name_trgm").HasMethod("gin").HasOperators("gin_trgm_ops");
+            e.HasIndex(c => c.Description, "ix_communities_description_trgm").HasDatabaseName("ix_communities_description_trgm").HasMethod("gin").HasOperators("gin_trgm_ops");
+            // Topic names are unique ignoring case: ux_communities_topic_name on lower(name) where
+            // kind = 'Topic', created in raw SQL by the CommunityTopicsAndIndexes migration (EF can't model it).
+            e.HasData(CommunitySeed.Communities);
         });
 
         b.Entity<CommunityAgeRange>(e =>
@@ -136,6 +146,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasIndex(r => r.AgeRangeCode);
             var codes = string.Join(", ", AgeCalculationEngine.AgeRanges.Select(r => $"'{r.Key}'"));
             e.ToTable(t => t.HasCheckConstraint("ck_community_age_ranges_age_range_code", $"age_range_code IN ({codes})"));
+            e.HasData(CommunitySeed.AgeRanges);
         });
 
         b.Entity<CommunityMembership>(e =>
@@ -145,8 +156,21 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             // Postgres's xmin system column as a row version: two copies changing the same row conflict.
             e.Property<uint>("xmin").IsRowVersion();
             e.HasIndex(m => m.CommunityId);
+            // Member counts only look at current memberships.
+            e.HasIndex(m => m.CommunityId, "ix_community_memberships_current").HasDatabaseName("ix_community_memberships_current").HasFilter("left_at IS NULL");
             e.HasOne<User>().WithMany().HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(m => m.Community).WithMany().HasForeignKey(m => m.CommunityId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<CommunityMembershipEvent>(e =>
+        {
+            e.Property(x => x.Type).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Cause).HasConversion<string>().HasMaxLength(20);
+            // Feed: a community's recent changes. Analytics: one user's history.
+            e.HasIndex(x => new { x.CommunityId, x.OccurredAt });
+            e.HasIndex(x => new { x.UserId, x.OccurredAt });
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Community>().WithMany().HasForeignKey(x => x.CommunityId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<CohortMoveEvent>(e =>

@@ -1,5 +1,6 @@
 using Api.Auth;
 using Api.Cohorts;
+using Api.Communities;
 using Api.Data;
 using Api.Endpoints;
 using Api.Journey;
@@ -19,6 +20,7 @@ builder.Services.AddScoped<FamilyJourneyService>();
 builder.Services.Configure<CohortSettings>(builder.Configuration.GetSection("Cohorts"));
 builder.Services.AddScoped<CommunitySync>();
 builder.Services.AddScoped<CohortService>();
+builder.Services.AddScoped<CommunityService>();
 builder.Services.AddSingleton<ICohortReconcileJob, CohortReconcileJob>();
 builder.Services.AddHostedService<CohortScheduler>();
 
@@ -36,7 +38,7 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapHealthChecks("/health");
-app.MapGroup("/api/v1").MapAuthEndpoints().MapUserEndpoints().MapAdminUserEndpoints().MapFamilyEndpoints().MapCohortEndpoints();
+app.MapGroup("/api/v1").MapAuthEndpoints().MapUserEndpoints().MapAdminUserEndpoints().MapFamilyEndpoints().MapCohortEndpoints().MapCommunityEndpoints();
 
 // Before serving requests: sync the Admin role with the owners' Admin:Emails list, and the
 // Monthly communities with Cohorts:HighestMonth.

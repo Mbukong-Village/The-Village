@@ -61,7 +61,7 @@ public class AgeCalculationEngine(TimeProvider time)
     }
 
     // "0 months", "1 month", "1 year", "2 years 3 months".
-    private static string Label(int months)
+    public static string Label(int months)
     {
         var (years, rest) = (months / 12, months % 12);
         string Unit(int n, string word) => $"{n} {word}{(n == 1 ? "" : "s")}";

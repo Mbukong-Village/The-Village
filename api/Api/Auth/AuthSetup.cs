@@ -62,7 +62,8 @@ public static class AuthSetup
 
         services.AddAuthorizationBuilder()
             .AddPolicy(Policies.AdminOnly, p => p.RequireRole(Role.Admin))
-            .AddPolicy(Policies.ParentOnly, p => p.RequireRole(Role.Parent));
+            .AddPolicy(Policies.ParentOnly, p => p.RequireRole(Role.Parent))
+            .AddPolicy(Policies.CommunityMember, p => p.RequireRole(Role.Parent, Role.Mentor, Role.Specialist, Role.Moderator, Role.Admin));
         services.AddScoped<AdminRoster>();
 
         // Only the web app's configured origins; credentials allowed so the cookie is sent.
@@ -79,10 +80,19 @@ public static class AuthSetup
             o.AddPolicy(RateLimitSettings.Login, ctx => PerIp(ctx, limits.LoginPerMinute, TimeSpan.FromMinutes(1)));
             o.AddPolicy(RateLimitSettings.Register, ctx => PerIp(ctx, limits.RegisterPerHour, TimeSpan.FromHours(1)));
             o.AddPolicy(RateLimitSettings.ForgotPassword, ctx => PerIp(ctx, limits.ForgotPasswordPerHour, TimeSpan.FromHours(1)));
+            o.AddPolicy(RateLimitSettings.Membership, ctx => PerUser(ctx, limits.MembershipChangesPerMinute, TimeSpan.FromMinutes(1)));
         });
 
         return services;
     }
+
+    // Signed-in endpoints: one bucket per user, so people sharing an IP (a family, an office) don't
+    // use up each other's allowance. Falls back to the IP if there is no user.
+    private static RateLimitPartition<string> PerUser(HttpContext ctx, int permits, TimeSpan window) =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value is { } id
+                ? $"user:{id}" : $"ip:{ctx.Connection.RemoteIpAddress}",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = permits, Window = window, QueueLimit = 0 });
 
     private static RateLimitPartition<string> PerIp(HttpContext ctx, int permits, TimeSpan window) =>
         RateLimitPartition.GetFixedWindowLimiter(

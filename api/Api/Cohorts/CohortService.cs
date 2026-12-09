@@ -1,3 +1,4 @@
+using Api.Communities;
 using Api.Data;
 using Api.Data.Entities;
 using Api.Journey;
@@ -71,6 +72,9 @@ public class CohortService(
             row.Source = MembershipSource.Auto;
         }
         foreach (var id in plan.End) byCommunity[id].LeftAt = now;
+        db.CommunityMembershipEvents.AddRange(
+            plan.Add.Concat(plan.Reopen).Select(id => MembershipEvents.New(userId, id, MembershipEventType.Joined, MembershipEventCause.Automatic, now))
+                .Concat(plan.End.Select(id => MembershipEvents.New(userId, id, MembershipEventType.Left, MembershipEventCause.Automatic, now))));
         db.CohortMoveEvents.AddRange(plan.Moves.Select(m => new CohortMoveEvent
         {
             Id = Guid.NewGuid(), UserId = userId, FromCommunityId = m.From, ToCommunityId = m.To, MovedOn = today, CreatedAt = now,
