@@ -1,8 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { communityApi } from '../api/communityApi'
-import { stubCommunityApi } from '../api/stubCommunityApi'
-import { ApiError } from '../api/types'
+import { stubCommunityApi } from '@village/client/api/stubCommunityApi'
+import { ApiError } from '@village/client/api/types'
 import { addChild, signInDemo } from '../test/family'
 import { renderApp } from '../test/renderApp'
 
@@ -23,7 +23,8 @@ describe('Communities area', () => {
 
     expect(router.state.location.pathname).toBe('/communities')
     expect(await screen.findByRole('heading', { level: 1, name: 'Communities' })).toBeInTheDocument()
-    expect(within(nav).getByRole('link', { name: 'Communities' })).toHaveAttribute('aria-current', 'page')
+    // The site header's nav (the feed's own bar has gone with the feed).
+    expect(within(await screen.findByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Communities' })).toHaveAttribute('aria-current', 'page')
   })
 
   it('opens on My communities, and the tabs work with the keyboard', async () => {

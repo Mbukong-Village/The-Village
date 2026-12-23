@@ -1,10 +1,10 @@
 import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { moderationApi } from '../api/moderationApi'
-import { STUB_SLEEP_ID } from '../api/stubPostApi'
+import { STUB_SLEEP_ID } from '@village/client/api/stubPostApi'
 import { renderApp } from '../test/renderApp'
 import { signInDemoAs, signInWriter, writerPosts } from '../test/staff'
-import { stubAuthApi } from '../api/stubAuthApi'
+import { stubAuthApi } from '@village/client/api/stubAuthApi'
 
 // What the writer sees after review, and how members see Community Team posts.
 describe('Post status', () => {
@@ -50,7 +50,7 @@ describe('Post status', () => {
   it('shows Community Team posts with a Team badge and only Report in their menu', async () => {
     await signInDemoAs('Admin')
     await moderationApi.publishTeamPost(STUB_SLEEP_ID, 'Welcome to Sleep!')
-    const { stubCommunityApi } = await import('../api/stubCommunityApi')
+    const { stubCommunityApi } = await import('@village/client/api/stubCommunityApi')
     await stubCommunityApi.joinCommunity(STUB_SLEEP_ID)
     const { user } = renderApp(`/communities/${STUB_SLEEP_ID}`)
 

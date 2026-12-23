@@ -1,8 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { communityApi } from '../api/communityApi'
-import { stubAuthApi } from '../api/stubAuthApi'
-import { monthlyCommunityId, stubCommunityApi } from '../api/stubCommunityApi'
+import { stubAuthApi } from '@village/client/api/stubAuthApi'
+import { monthlyCommunityId, stubCommunityApi } from '@village/client/api/stubCommunityApi'
 import { addChild, signInDemo } from '../test/family'
 import { renderApp } from '../test/renderApp'
 

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { communityApi } from '../api/communityApi'
-import { ApiError, type Community } from '../api/types'
+import { ApiError, type Community } from '@village/client/api/types'
 import { useAuth } from '../auth/AuthContext'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
@@ -11,7 +11,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { PostFeed } from '../components/PostFeed'
 import { Skeleton } from '../components/Skeleton'
 import { MONTHLY_NOTE, ageRangeLabel, leaveExplanation, memberCountText, monthlyFor } from '../lib/communityText'
-import { friendlyError } from '../lib/errors'
+import { friendlyError } from '@village/client/lib/errors'
 import { useLoad } from '../lib/useLoad'
 
 // /communities/:id: what a community is about, its member count (never its members), Join or Leave, and its posts.

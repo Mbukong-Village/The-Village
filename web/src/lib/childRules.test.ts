@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ageLabel, ageRangeFor, birthDateError, groupNameFor, monthsOld, nicknameError, yearOptions } from './childRules'
+import { ageLabel, ageRangeFor, birthDateError, groupNameFor, monthsOld, nicknameError, yearOptions } from '@village/client/lib/childRules'
 
 const today = new Date(Date.UTC(2026, 5, 15)) // 15 June 2026
 

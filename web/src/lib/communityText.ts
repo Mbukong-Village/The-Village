@@ -1,5 +1,5 @@
-import type { Community } from '../api/types'
-import { AGE_RANGES } from './childRules'
+import type { Community } from '@village/client/api/types'
+import { AGE_RANGES } from '@village/client/lib/childRules'
 
 // Wording for the Communities area and the Community Detail page.
 

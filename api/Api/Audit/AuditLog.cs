@@ -13,6 +13,23 @@ public static class AuditActions
     public const string PostRejected = "post.rejected";
     public const string TeamPostPublished = "post.team.published";
     public const string StarterPostsSeeded = "posts.starter.seeded";
+    public const string VideoProcessed = "video.processed";
+    public const string VideoApproved = "video.approved";
+    public const string VideoRejected = "video.rejected";
+    public const string VideoDeleted = "video.deleted";
+    public const string VideoEdited = "video.edited";
+    public const string VideoTimedOut = "video.timed_out";
+    public const string SessionCreated = "session.created";
+    public const string SessionChanged = "session.changed";
+    public const string SessionCancelled = "session.cancelled";
+    public const string KidsZonePinSet = "kids_zone.pin_set";
+    public const string KidsZonePinLocked = "kids_zone.pin_locked";
+    public const string VideoRemoved = "video.removed";
+    public const string VideoRestored = "video.restored";
+    public const string VideoReportDismissed = "video.report.dismissed";
+    public const string CreatorGranted = "user.creator.granted";
+    public const string CreatorRemoved = "user.creator.removed";
+    public const string ReviewQueueStale = "videos.review_queue.stale";
 }
 
 /*

@@ -15,7 +15,7 @@ describe('Child Profile: adding', () => {
     await user.click(screen.getByRole('button', { name: 'Add child' }))
 
     expect(await screen.findByText('Added Bean to your family.')).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/home')
+    expect(router.state.location.pathname).toBe('/dashboard')
     expect(await screen.findByRole('heading', { name: 'Bean', level: 3 })).toBeInTheDocument()
   })
 
@@ -175,7 +175,7 @@ describe('Child Profile: editing and removing', () => {
     await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove permanently' }))
 
     expect(await screen.findByText("Removed Bean's profile.")).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/home')
+    expect(router.state.location.pathname).toBe('/dashboard')
     await waitFor(async () => expect(await familyApi.listChildren()).toEqual([]))
   })
 })

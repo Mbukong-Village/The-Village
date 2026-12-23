@@ -1,0 +1,14 @@
+{
+  "name": "the-village",
+  "private": true,
+  "description": "The Village monorepo: npm workspaces for the shared client and the apps (DECISIONS.md 9). The API is .NET, in api/.",
+  "workspaces": [
+    "packages/client",
+    "web"
+  ],
+  "scripts": {
+    "build": "npm run typecheck -w @village/client && npm run build -w web",
+    "test": "npm test -w web",
+    "lint": "npm run lint -w web"
+  }
+}

@@ -6,7 +6,7 @@ const YEAR = new Date().getFullYear()
 
 const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
-// Public landing page for signed-out visitors (signed-in visitors are sent to /home).
+// Public landing page for signed-out visitors (signed-in visitors are sent to /home, the video feed).
 export function LandingPage() {
   const [active, setActive] = useState(0)
 

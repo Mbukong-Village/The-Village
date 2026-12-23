@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { ApiError } from '../api/types'
-import { commentCountText, counterText, likeCountText, personalDetailsText, postError, rateLimitText, timeAgo } from './postText'
+import { ApiError } from '@village/client/api/types'
+import { commentCountText, counterText, likeCountText, personalDetailsText, postError, rateLimitText, timeAgo } from '@village/client/lib/postText'
 
 const NOW = Date.parse('2026-12-08T12:00:00Z')
 const ago = (ms: number) => new Date(NOW - ms).toISOString()

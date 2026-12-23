@@ -1,4 +1,4 @@
-import { likeCountText } from '../lib/postText'
+import { likeCountText } from '@village/client/lib/postText'
 
 // Like or unlike, with the count beside it. aria-pressed tells screen readers whether it's liked.
 export function LikeButton({ liked, count, what, onToggle }: {

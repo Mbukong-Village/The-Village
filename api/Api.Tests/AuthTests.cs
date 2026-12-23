@@ -42,14 +42,18 @@ public class AuthTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Parent_IsGrantedAtOnce_MentorWaitsForApproval()
+    public async Task Parent_IsGrantedAtOnce_SpecialistWaitsForApproval_MentorApplies()
     {
         var parent = await (await (await factory.CookieClientAsync(await factory.CreateUserAsync("Parent"))).GetAsync("/api/v1/users/me")).JsonAsync();
+        var specialist = await (await (await factory.CookieClientAsync(await factory.CreateUserAsync("Specialist"))).GetAsync("/api/v1/users/me")).JsonAsync();
         var mentor = await (await (await factory.CookieClientAsync(await factory.CreateUserAsync("Mentor"))).GetAsync("/api/v1/users/me")).JsonAsync();
 
         Assert.Equal(["Parent"], parent.Strings("roles"));
+        Assert.Empty(specialist.Strings("roles"));
+        Assert.Equal(["Specialist"], specialist.Strings("pendingRoles"));
+        // Mentors apply (SPEC.md Sprint 7): no role and nothing pending until an application is sent.
         Assert.Empty(mentor.Strings("roles"));
-        Assert.Equal(["Mentor"], mentor.Strings("pendingRoles"));
+        Assert.Empty(mentor.Strings("pendingRoles"));
     }
 
     [Fact]

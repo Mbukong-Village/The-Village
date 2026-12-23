@@ -15,10 +15,15 @@ describe('signing in and out', () => {
     expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument()
   })
 
-  it('logs in and shows the user’s name on Home', async () => {
-    const { user } = renderApp('/login')
+  it('logs in to the video feed on Home, with the family dashboard a link away', async () => {
+    const { user, router } = renderApp('/login')
     await logIn(user, DEMO.email, DEMO.password)
+    expect(await screen.findByRole('heading', { name: 'Videos from your communities' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/home')
+
+    await user.click(screen.getByRole('link', { name: 'Family' }))
     expect(await screen.findByRole('heading', { name: greetingFor(DEMO.displayName) })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/dashboard')
   })
 
   it('shows a friendly message for a wrong password', async () => {
@@ -37,6 +42,8 @@ describe('signing in and out', () => {
   it('logs out back to the login page', async () => {
     const { user } = renderApp('/login')
     await logIn(user, DEMO.email, DEMO.password)
+    await screen.findByRole('heading', { name: 'Videos from your communities' })
+    await user.click(screen.getByRole('link', { name: 'Family' }))
     await user.click(await screen.findByRole('button', { name: 'Log out' }))
     expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument()
   })
@@ -81,7 +88,7 @@ describe('registration and profile setup', () => {
     expect(await screen.findByText(/already exists\. Try logging in instead/)).toBeInTheDocument()
   })
 
-  it('registers, signs the new user straight in, then goes through profile setup to Home', async () => {
+  it('registers, signs the new user straight in, then goes through profile setup to the family dashboard', async () => {
     const { user, router } = renderApp('/register')
     await fillRegister(user, 'new@village.test', '1990-01-01')
     expect(await screen.findByRole('heading', { name: 'Set up your profile' })).toBeInTheDocument()

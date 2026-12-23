@@ -22,3 +22,7 @@ dist/
 
 # Office lock files (created while a document is open)
 ~$*
+
+# Staging build (scripts/staging.sh)
+api/.staging/
+deploy/azure/.secrets.env

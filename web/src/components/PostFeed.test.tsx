@@ -1,9 +1,9 @@
 import { screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { postApi } from '../api/postApi'
-import { stubCommunityApi } from '../api/stubCommunityApi'
-import { STUB_HOUSE_RULES, STUB_SLEEP_ID, stubPostApi, stubReports } from '../api/stubPostApi'
-import { ApiError } from '../api/types'
+import { stubCommunityApi } from '@village/client/api/stubCommunityApi'
+import { STUB_HOUSE_RULES, STUB_SLEEP_ID, stubPostApi, stubReports } from '@village/client/api/stubPostApi'
+import { ApiError } from '@village/client/api/types'
 import { signInDemo } from '../test/family'
 import { renderApp } from '../test/renderApp'
 
@@ -185,6 +185,19 @@ describe('Post Feed', () => {
     expect(await screen.findByText('Thank you for telling us. A moderator will look at this post.')).toBeInTheDocument()
     expect(stubReports()).toEqual([expect.objectContaining({
       target: 'post', id: 'stub-post-sleep-01', reason: 'spam', note: 'Selling sleep courses' })])
+  })
+
+  it('offers "Puts a child at risk" as a report reason', async () => {
+    const { user } = await openSleep()
+
+    await user.click(menuFor(cards()[1]))
+    await user.click(screen.getByRole('menuitem', { name: 'Report post' }))
+    const dialog = screen.getByRole('alertdialog', { name: 'Report this post?' })
+    await user.click(within(dialog).getByRole('radio', { name: 'Puts a child at risk' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Send report' }))
+
+    expect(await screen.findByText('Thank you for telling us. A moderator will look at this post.')).toBeInTheDocument()
+    expect(stubReports()).toEqual([expect.objectContaining({ reason: 'child_safety' })])
   })
 
   it('blocks an author after asking, and their posts disappear', async () => {

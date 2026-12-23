@@ -1,0 +1,63 @@
+# Dependency and secret scanning (docs/threat-model.md X3). Fails on high or critical findings.
+# Runs on every push and pull request, and weekly so new advisories for unchanged code are caught.
+name: security
+
+on:
+  push:
+    branches: [development-branch, main]
+  pull_request:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the whole history: a secret removed later is still leaked
+      - name: gitleaks
+        # The CLI from its official image (the gitleaks GitHub Action needs a licence for organisations).
+        # --redact keeps any secret it finds out of the log.
+        run: >
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1
+          git /repo --config /repo/.gitleaks.toml --redact --no-banner --exit-code 1
+
+  dotnet:
+    name: .NET dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+      - name: Restore
+        run: dotnet restore api/Api.slnx
+      - name: Known vulnerabilities (high or critical fail)
+        run: |
+          dotnet list api/Api.slnx package --vulnerable --include-transitive --format json > vulnerable.json
+          jq -r '.. | objects | select(has("vulnerabilities")) | .id as $id | .resolvedVersion as $v
+                 | .vulnerabilities[] | "\(.severity)\t\($id) \($v)\t\(.advisoryurl)"' vulnerable.json | sort -u | tee findings.txt
+          if grep -qE '^(High|Critical)' findings.txt; then
+            echo "::error::High or critical vulnerabilities in .NET packages (above)."
+            exit 1
+          fi
+
+  npm:
+    name: npm dependencies
+    runs-on: ubuntu-latest
+    # npm workspaces: one lock file at the repo root covers the web app, the shared client and the phone app.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+      - name: Install (no install scripts)
+        run: npm ci --ignore-scripts
+      - name: npm audit (high or critical fail)
+        run: npm audit --audit-level=high

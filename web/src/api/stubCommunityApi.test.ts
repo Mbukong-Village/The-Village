@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { stubAuthApi } from './stubAuthApi'
-import { STUB_ARCHIVED_ID, monthlyCommunityId, stubCommunityApi as api } from './stubCommunityApi'
-import { stubFamilyApi } from './stubFamilyApi'
-import { ApiError } from './types'
+import { stubAuthApi } from '@village/client/api/stubAuthApi'
+import { STUB_ARCHIVED_ID, monthlyCommunityId, stubCommunityApi as api } from '@village/client/api/stubCommunityApi'
+import { stubFamilyApi } from '@village/client/api/stubFamilyApi'
+import { ApiError } from '@village/client/api/types'
 
 // The stub must follow the same rules as the real API (api/Api/Communities), or page tests would
 // pass against wrong behaviour. Today is fixed at 15 June 2026.

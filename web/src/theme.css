@@ -79,6 +79,12 @@
   /* Breakpoints can't be variables (CSS doesn't allow var() in media queries): index.css uses
      480px (phone) and 900px (dashboard gets a sidebar). */
 
+  /* Video feed (full screen, over video) */
+  --color-feed-bg: #000000;
+  --color-on-video: #ffffff;
+  --color-video-scrim: rgb(0 0 0 / 0.55);   /* behind text and controls laid over a video */
+  --feed-bar-height: 3.5rem;
+
   /* Motion */
   --duration-fade: 900ms;
   --duration-enter: 1100ms;

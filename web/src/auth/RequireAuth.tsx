@@ -16,7 +16,7 @@ export function RequireAuth() {
 }
 
 // Pages for signed-out users (landing, login, register, …) send signed-in users on: back to
-// the page that sent them to /login, or /home.
+// the page that sent them to /login, or /home (the video feed).
 export function RedirectIfSignedIn() {
   const { user } = useAuth()
   const location = useLocation()

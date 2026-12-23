@@ -6,7 +6,8 @@ using Microsoft.AspNetCore.Identity;
 
 namespace Api.Endpoints;
 
-// Posts (SPEC.md Sprint 4): the feed, reading, creating, editing and deleting. Open to the community
+// Posts (SPEC.md Sprint 4): the feed, reading, creating, editing and deleting; comments; likes on posts
+// and comments. Open to the community
 // roles (the CommunityMember policy); PostService decides everything else. A post in a response has
 // the author's display name only: never an email, a real name, a user id or anything about children.
 public static class PostEndpoints
@@ -20,6 +21,8 @@ public static class PostEndpoints
 
     public record FeedResponse(IReadOnlyList<PostResponse> Items, string? NextCursor);
 
+    public record CommentsResponse(IReadOnlyList<CommentView> Items, string? NextCursor);
+
     public static RouteGroupBuilder MapPostEndpoints(this RouteGroupBuilder api)
     {
         var feed = api.MapGroup("/communities/{communityId:guid}/posts").WithTags("Posts").RequireAuthorization(Policies.CommunityMember);
@@ -30,6 +33,16 @@ public static class PostEndpoints
         posts.MapGet("/{postId:guid}", Get);
         posts.MapPut("/{postId:guid}", Edit);
         posts.MapDelete("/{postId:guid}", Delete);
+        posts.MapGet("/{postId:guid}/comments", Comments);
+        posts.MapPost("/{postId:guid}/comments", AddComment);
+        posts.MapPut("/{postId:guid}/like", Like).RequireRateLimiting(RateLimitSettings.Likes);
+        posts.MapDelete("/{postId:guid}/like", Unlike).RequireRateLimiting(RateLimitSettings.Likes);
+
+        var comments = api.MapGroup("/comments").WithTags("Posts").RequireAuthorization(Policies.CommunityMember);
+        comments.MapPut("/{commentId:guid}", EditComment);
+        comments.MapDelete("/{commentId:guid}", DeleteComment);
+        comments.MapPut("/{commentId:guid}/like", LikeComment).RequireRateLimiting(RateLimitSettings.Likes);
+        comments.MapDelete("/{commentId:guid}/like", UnlikeComment).RequireRateLimiting(RateLimitSettings.Likes);
         return api;
     }
 
@@ -74,6 +87,71 @@ public static class PostEndpoints
         if (!Guid.TryParse(users.GetUserId(ctx.User), out var userId)) return TypedResults.Unauthorized();
         var r = await service.DeletePostAsync(userId, postId, ct);
         return r.Ok ? TypedResults.NoContent() : Problem(r, ctx);
+    }
+
+    // GET /posts/{postId}/comments?cursor=: oldest first, 50 at a time.
+    private static async Task<IResult> Comments(
+        Guid postId, HttpContext ctx, UserManager<User> users, PostService service, CancellationToken ct, string? cursor = null)
+    {
+        if (!Guid.TryParse(users.GetUserId(ctx.User), out var userId)) return TypedResults.Unauthorized();
+        var r = await service.CommentsAsync(userId, postId, cursor, ct);
+        return r.Ok ? TypedResults.Ok(new CommentsResponse(r.Value!.Items, r.Value.NextCursor)) : Problem(r, ctx);
+    }
+
+    // POST /posts/{postId}/comments { body, confirmed }: screened; rate-limited in PostService.
+    private static async Task<IResult> AddComment(
+        Guid postId, PostRequest request, HttpContext ctx, UserManager<User> users, PostService service, CancellationToken ct)
+    {
+        if (!Guid.TryParse(users.GetUserId(ctx.User), out var userId)) return TypedResults.Unauthorized();
+        var r = await service.AddCommentAsync(userId, postId, new PostInput(request.Body, request.Confirmed), ct);
+        return r.Ok ? TypedResults.Created($"/api/v1/comments/{r.Value!.Id}", r.Value) : Problem(r, ctx);
+    }
+
+    // PUT /comments/{commentId} { body, confirmed }: the author only; screened again.
+    private static async Task<IResult> EditComment(
+        Guid commentId, PostRequest request, HttpContext ctx, UserManager<User> users, PostService service, CancellationToken ct)
+    {
+        if (!Guid.TryParse(users.GetUserId(ctx.User), out var userId)) return TypedResults.Unauthorized();
+        var r = await service.EditCommentAsync(userId, commentId, new PostInput(request.Body, request.Confirmed), ct);
+        return r.Ok ? TypedResults.Ok(r.Value) : Problem(r, ctx);
+    }
+
+    // DELETE /comments/{commentId}: the author only.
+    private static async Task<IResult> DeleteComment(Guid commentId, HttpContext ctx, UserManager<User> users, PostService service, CancellationToken ct)
+    {
+        if (!Guid.TryParse(users.GetUserId(ctx.User), out var userId)) return TypedResults.Unauthorized();
+        var r = await service.DeleteCommentAsync(userId, commentId, ct);
+        return r.Ok ? TypedResults.NoContent() : Problem(r, ctx);
+    }
+
+    // PUT / DELETE /posts/{postId}/like: liking twice or unliking twice changes nothing.
+    private static async Task<IResult> Like(Guid postId, HttpContext ctx, UserManager<User> users, EngagementService service, CancellationToken ct)
+    {
+        if (!Guid.TryParse(users.GetUserId(ctx.User), out var userId)) return TypedResults.Unauthorized();
+        var r = await service.LikeAsync(userId, postId, ct);
+        return r.Ok ? TypedResults.Ok(r.Value) : Problem(r, ctx);
+    }
+
+    private static async Task<IResult> Unlike(Guid postId, HttpContext ctx, UserManager<User> users, EngagementService service, CancellationToken ct)
+    {
+        if (!Guid.TryParse(users.GetUserId(ctx.User), out var userId)) return TypedResults.Unauthorized();
+        var r = await service.UnlikeAsync(userId, postId, ct);
+        return r.Ok ? TypedResults.Ok(r.Value) : Problem(r, ctx);
+    }
+
+    // PUT / DELETE /comments/{commentId}/like
+    private static async Task<IResult> LikeComment(Guid commentId, HttpContext ctx, UserManager<User> users, EngagementService service, CancellationToken ct)
+    {
+        if (!Guid.TryParse(users.GetUserId(ctx.User), out var userId)) return TypedResults.Unauthorized();
+        var r = await service.LikeCommentAsync(userId, commentId, ct);
+        return r.Ok ? TypedResults.Ok(r.Value) : Problem(r, ctx);
+    }
+
+    private static async Task<IResult> UnlikeComment(Guid commentId, HttpContext ctx, UserManager<User> users, EngagementService service, CancellationToken ct)
+    {
+        if (!Guid.TryParse(users.GetUserId(ctx.User), out var userId)) return TypedResults.Unauthorized();
+        var r = await service.UnlikeCommentAsync(userId, commentId, ct);
+        return r.Ok ? TypedResults.Ok(r.Value) : Problem(r, ctx);
     }
 
     internal static PostResponse ToResponse(PostView p) => new(

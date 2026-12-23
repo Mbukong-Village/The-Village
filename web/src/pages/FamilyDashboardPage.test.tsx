@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { familyApi } from '../api/familyApi'
-import { stubAuthApi } from '../api/stubAuthApi'
+import { stubAuthApi } from '@village/client/api/stubAuthApi'
 import { addChild, signInDemo } from '../test/family'
 import { DEMO, greetingFor, renderApp } from '../test/renderApp'
 
@@ -10,7 +10,7 @@ afterEach(() => vi.restoreAllMocks())
 describe('Family Dashboard', () => {
   it('greets the parent and shows their profile', async () => {
     await signInDemo()
-    renderApp('/home')
+    renderApp('/dashboard')
 
     expect(await screen.findByRole('heading', { level: 1, name: greetingFor(DEMO.displayName) })).toBeInTheDocument()
     const profile = screen.getByRole('region', { name: 'Your profile' })
@@ -20,7 +20,7 @@ describe('Family Dashboard', () => {
 
   it('invites a parent with no children to add the first one', async () => {
     await signInDemo()
-    const { user, router } = renderApp('/home')
+    const { user, router } = renderApp('/dashboard')
 
     await user.click(await screen.findByRole('link', { name: 'Add your first child' }))
 
@@ -31,7 +31,7 @@ describe('Family Dashboard', () => {
     await signInDemo()
     const { id } = await addChild('Toddler', 20)
     await addChild('Baby', -2)
-    renderApp('/home')
+    renderApp('/dashboard')
 
     const toddler = (await screen.findByRole('heading', { name: 'Toddler', level: 3 })).closest('li')!
     expect(toddler).toHaveTextContent('1 year 8 months')
@@ -48,7 +48,7 @@ describe('Family Dashboard', () => {
   it("lists the parent's groups with a note for this month's move", async () => {
     await signInDemo()
     await addChild('Seven', 7)
-    renderApp('/home')
+    renderApp('/dashboard')
 
     const groups = await screen.findByRole('region', { name: 'Your groups' })
     expect(await within(groups).findByText('Month 7')).toBeInTheDocument()
@@ -59,7 +59,7 @@ describe('Family Dashboard', () => {
     'opens the Community Detail page from a group (%s)', async (nickname, months, group) => {
       await signInDemo()
       await addChild(nickname, months)
-      const { user } = renderApp('/home')
+      const { user } = renderApp('/dashboard')
 
       const groups = await screen.findByRole('region', { name: 'Your groups' })
       await user.click(await within(groups).findByRole('link', { name: new RegExp(`^${group}`) }))
@@ -72,7 +72,7 @@ describe('Family Dashboard', () => {
     await signInDemo()
     vi.spyOn(familyApi, 'getDashboard').mockReturnValue(new Promise(() => {}))
     vi.spyOn(familyApi, 'getGroups').mockReturnValue(new Promise(() => {}))
-    renderApp('/home')
+    renderApp('/dashboard')
 
     expect(await screen.findByText('Loading your family…')).toBeInTheDocument()
     expect(screen.getByText('Loading your groups…')).toBeInTheDocument()
@@ -83,7 +83,7 @@ describe('Family Dashboard', () => {
     await addChild('Bean', 3)
     vi.spyOn(familyApi, 'getDashboard').mockRejectedValueOnce(new TypeError('Failed to fetch'))
     vi.spyOn(familyApi, 'getGroups').mockRejectedValueOnce(new TypeError('Failed to fetch'))
-    const { user } = renderApp('/home')
+    const { user } = renderApp('/dashboard')
 
     const family = await screen.findByRole('region', { name: 'Your family' })
     expect(await within(family).findByRole('alert')).toHaveTextContent("We couldn't load your family")
@@ -100,7 +100,7 @@ describe('Family Dashboard', () => {
     await stubAuthApi.login('mo@village.test', 'Str0ng!pass')
     await stubAuthApi.updateProfile({ firstName: 'Mo', lastName: 'M', displayName: 'Mo' })
     const getDashboard = vi.spyOn(familyApi, 'getDashboard')
-    renderApp('/home')
+    renderApp('/dashboard')
 
     expect(await screen.findByRole('heading', { name: 'Family profiles are for parents' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Your groups' })).not.toBeInTheDocument()

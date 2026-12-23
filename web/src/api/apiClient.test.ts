@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createApiClient } from './apiClient'
-import { ApiError } from './types'
-import { friendlyError } from '../lib/errors'
+import { createApiClient } from '@village/client/api/apiClient'
+import { ApiError } from '@village/client/api/types'
+import { friendlyError } from '@village/client/lib/errors'
 
 const json = (status: number, body: unknown, type = 'application/json') =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': type } })
@@ -236,5 +236,27 @@ describe('apiClient', () => {
 
     expect([notMember.title, notMember.extras]).toEqual(['NotAMember', { communityId: 'c1' }])
     expect(details.extras).toEqual({ personalDetails: ['PhoneNumber'] })
+  })
+
+  it('starts, finishes, reads and deletes videos at the video paths', async () => {
+    const video = { id: 'v 1', status: 'processing' }
+    const { api, fetchFn } = setup(
+      json(201, { video, uploadUrl: 'https://upload.test/x', uploadExpiresAt: '2026-12-15T13:00:00Z' }),
+      json(200, video), json(200, video), new Response(null, { status: 204 }),
+    )
+    const req = { title: 'T', fileName: 'a.mp4', contentType: 'video/mp4', sizeBytes: 10, confirmedRights: true }
+
+    expect((await api.startUpload(req)).uploadUrl).toBe('https://upload.test/x')
+    await api.finishUpload('v 1')
+    await api.getVideo('v 1')
+    await api.deleteVideo('v 1')
+
+    expect(fetchFn.mock.calls.map(([url, init]) => `${init!.method} ${url as string}`)).toEqual([
+      'POST http://api.test/api/v1/videos/uploads',
+      'POST http://api.test/api/v1/videos/v%201/uploaded',
+      'GET http://api.test/api/v1/videos/v%201',
+      'DELETE http://api.test/api/v1/videos/v%201',
+    ])
+    expect(JSON.parse(fetchFn.mock.calls[0][1]!.body as string)).toEqual(req)
   })
 })

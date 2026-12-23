@@ -1,16 +1,16 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { familyApi } from '../api/familyApi'
-import type { DashboardChild, FamilyGroups } from '../api/types'
+import type { DashboardChild, FamilyGroups } from '@village/client/api/types'
 import { useAuth } from '../auth/AuthContext'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { Skeleton } from '../components/Skeleton'
 import { describeMove, greeting } from '../lib/dashboardText'
-import { friendlyError } from '../lib/errors'
+import { friendlyError } from '@village/client/lib/errors'
 import { useLoad } from '../lib/useLoad'
 
-// Where parents land after logging in: their family, the journey stage of each child, and their groups.
+// The Family Dashboard (/dashboard): their family, the journey stage of each child, and their groups.
 export function FamilyDashboardPage() {
   const { user, logout } = useAuth()
   const location = useLocation()

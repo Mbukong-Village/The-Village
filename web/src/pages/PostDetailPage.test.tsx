@@ -1,11 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { postApi } from '../api/postApi'
-import { stubCommunityApi } from '../api/stubCommunityApi'
+import { stubCommunityApi } from '@village/client/api/stubCommunityApi'
 import {
   STUB_BUSY_POST_ID, STUB_HOUSE_RULES, STUB_LOCKED_POST_ID, STUB_SLEEP_ID, stubPostApi, stubReports,
-} from '../api/stubPostApi'
-import { ApiError, type PostLike } from '../api/types'
+} from '@village/client/api/stubPostApi'
+import { ApiError, type PostLike } from '@village/client/api/types'
 import { signInDemo } from '../test/family'
 import { renderApp } from '../test/renderApp'
 

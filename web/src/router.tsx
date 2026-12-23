@@ -15,23 +15,29 @@ import { CommunityDetailPage } from './pages/CommunityDetailPage'
 import { PostDetailPage } from './pages/PostDetailPage'
 import { ModerationPage } from './pages/ModerationPage'
 import { AdminPage } from './pages/AdminPage'
+import { VideoUploadPage } from './pages/VideoUploadPage'
+import { HomeFeedPage } from './pages/HomeFeedPage'
 
 export const routes = [
+  // Where every login lands: the full-screen video feed, with its own bar instead of the site header.
+  { element: <RequireAuth />, children: [{ path: '/home', element: <HomeFeedPage /> }] },
   {
     element: <WideLayout />,
     children: [
       { element: <RedirectIfSignedIn />, children: [{ path: '/', element: <LandingPage /> }] },
-      // Where every login lands.
       {
         element: <RequireAuth />,
         children: [
-          { path: '/home', element: <FamilyDashboardPage /> },
+          // The Family Dashboard (it was /home until the video feed took that place).
+          { path: '/dashboard', element: <FamilyDashboardPage /> },
           { path: '/communities', element: <CommunitiesPage /> },
           { path: '/communities/:id', element: <CommunityDetailPage /> },
           { path: '/communities/:id/posts/:postId', element: <PostDetailPage /> },
           // The team's pages; each tells anyone without the role that it isn't for them.
           { path: '/moderation', element: <ModerationPage /> },
           { path: '/admin', element: <AdminPage /> },
+          // Creators (Mentors, Specialists, Admins); others are told it isn't for them.
+          { path: '/videos/upload', element: <VideoUploadPage /> },
         ],
       },
     ],

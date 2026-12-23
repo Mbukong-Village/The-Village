@@ -2,7 +2,7 @@
 
 Will host the source code for everything the Village.
 
-Monorepo for The Village App. Built so far: Sprint 1 (sign-up, login and user management), Sprint 2 (family profiles, the journey engine and monthly groups), most of Sprint 3 (communities: browse, search, join and leave; the Admin tools are still to come) and part of Sprint 4 (posting: the feed and posts work end to end, review before publishing and the audit log are in the API, and comments, likes, house rules, report and block are built in the web app but still need their API endpoints). See `SPEC.md` for what we're building, `DECISIONS.md` for why it's built this way, and `mvp.md` for the sprint plan.
+Monorepo for The Village App. Built so far: Sprint 1 (sign-up, login and user management), Sprint 2 (family profiles, the journey engine and monthly groups), most of Sprint 3 (communities: browse, search, join and leave; the Admin tools are still to come) and part of Sprint 4 (posting: the feed and posts work end to end, review before publishing and the audit log are in the API, and comments, likes, house rules, report and block are built in the web app but still need their API endpoints) and the start of Sprint 5 (video upload: creators upload straight to the video service, Cloudflare Stream, and videos wait for review; the API is built and the web app has the upload screen). See `SPEC.md` for what we're building, `DECISIONS.md` for why it's built this way, and `mvp.md` for the sprint plan.
 
 | Folder | What |
 |--------|------|
@@ -61,6 +61,14 @@ cd web && npm run dev
 
 Open **http://localhost:5173**.
 
+**Demo data: an Admin, creators and fake videos** (once per database)
+
+```sh
+cd api && dotnet run --project Api -- seed-demo
+```
+
+Then sign in as **admin@village.test** / **Demo!pass1** (development only; it's on the Admin list in `appsettings.Development.json`). `/home` is the video feed: 20 published videos from three made-up creators across four Topic communities. They all play one public test stream (`Video:FakeSampleStreamUrl`), since the fake video provider stores no files.
+
 **Sign up and log in**
 
 1. Click **Create an account**. Use a password with 8+ characters, an uppercase letter, a lowercase letter, a number and a symbol.
@@ -117,7 +125,16 @@ curl -b /tmp/mod.txt -H 'Content-Type: application/json' -d '{"submittedAt":"<fr
 
 Moderators can't review their own posts. If the writer edited the post since the list was loaded, the decision is refused (`ChangedDuringReview`): list again and review the new version.
 
-**Audit log.** Role changes, manual reconcile runs, and post approvals and rejections are recorded in the `audit_log` table, with who, what, to what and when, and no personal details. There's no screen for it yet:
+**Upload a video.** Open **Upload video** in the header (http://localhost:5173/videos/upload). It's there for Mentors, Specialists and Admins; uploading also needs what posting needs (a verified email and the house rules accepted: see **Try posting**). Locally the API uses its stand-in video service (`Video:Provider=Local`): the file is saved to a temporary folder, and "processing" finishes on its own about 3 seconds later with a placeholder thumbnail. Every video then waits for review. There's no review screen for videos yet; as a Moderator or Admin:
+
+```sh
+curl -b /tmp/mod.txt http://localhost:5190/api/v1/moderation/videos
+curl -b /tmp/mod.txt -H 'Content-Type: application/json' -d '{"submittedAt":"<from the list>"}' http://localhost:5190/api/v1/moderation/videos/<videoId>/approve
+```
+
+To use real Cloudflare Stream instead, set `Video__Provider=Cloudflare` and the six `Video__Cloudflare__*` values (section 6). Cloudflare can't call `localhost`, so the processing callback needs a public address (a tunnel) when testing this way.
+
+**Audit log.** Role changes, manual reconcile runs, post approvals and rejections, and video processing, approvals, rejections and deletions are recorded in the `audit_log` table, with who, what, to what and when, and no personal details. There's no screen for it yet:
 
 ```sh
 docker exec -it village-db psql -U village -d village -c "SELECT created_at, action, target_type, target_id, details FROM audit_log ORDER BY created_at DESC LIMIT 20;"
@@ -142,17 +159,17 @@ curl -b /tmp/admin.txt -X POST http://localhost:5190/api/v1/admin/cohorts/reconc
 
 ## 4. Run the tests
 
-**API tests** (335 at the last run). These need the Docker engine running (`colima start`). Each run starts its own throwaway Postgres, so your local data is never touched. Most tests run with `Posting:ReviewAllPosts` off so posts publish at once; `PostReviewTests` turns it on.
+**API tests** (478 at the last run). These need the Docker engine running (`colima start`). Each run starts its own throwaway Postgres, so your local data is never touched. Most tests run with `Posting:ReviewAllPosts` off so posts publish at once; `PostReviewTests` turns it on.
 
 ```sh
 cd api
 dotnet test Api.slnx                                                   # all
 dotnet test Api.slnx --filter "FullyQualifiedName~AuthorizationTests"  # one class
 dotnet test Api.slnx --filter "FullyQualifiedName~Parent_WithCookie_CannotListUsers"  # one test
-dotnet test Api.slnx --filter "FullyQualifiedName~CohortPlannerTests|FullyQualifiedName~AgeCalculationEngineTests|FullyQualifiedName~PostingRulesTests|FullyQualifiedName~ContentScreeningTests"  # unit tests only (no Docker needed)
+dotnet test Api.slnx --filter "FullyQualifiedName~CohortPlannerTests|FullyQualifiedName~AgeCalculationEngineTests|FullyQualifiedName~PostingRulesTests|FullyQualifiedName~ContentScreeningTests|FullyQualifiedName~VideoRulesTests|FullyQualifiedName~LocalVideoProviderTests|FullyQualifiedName~CloudflareStreamProviderTests"  # unit tests only (no Docker needed)
 ```
 
-**Web tests** (269 at the last run). These don't need the API: they use an in-browser stand-in for it, which follows the API's rules. For posting it also covers the endpoints the API doesn't have yet (`web/src/api/stubPostApi.ts`).
+**Web tests** (306 at the last run). These don't need the API: they use an in-browser stand-in for it, which follows the API's rules. For posting it also covers the endpoints the API doesn't have yet (`web/src/api/stubPostApi.ts`). No test ever calls Cloudflare: the API tests use the local video stand-in or a fake HTTP connection, and the web tests use `stubVideoApi.ts`.
 
 ```sh
 cd web
@@ -185,11 +202,26 @@ docker exec -it village-db psql -U village -d village                        # S
 | Review before publishing (`Posting:ReviewAllPosts`, default `true`: every new or edited post waits for a Moderator; comments never do) | `api/Api/appsettings.json`; override with `Posting__ReviewAllPosts=false`. |
 | Deleted posts and comments (`Posting:RetentionDays` = 30, then removed unless reported; `Posting:PurgeScheduleEnabled`, `Posting:PurgeRunAtUtc` = 03:00) | `api/Api/appsettings.json`; override with `Posting__RetentionDays=…` etc. |
 | Screening word lists (`Screening:BlockedTerms` are refused; `Screening:FlaggedTerms` hold a post or comment for review). A stand-in until a real content-safety service replaces it. | `api/Api/appsettings.json`; override with `Screening__BlockedTerms__0=…` etc. |
+| Videos (`Video:Provider`: `Fake` in-memory stand-in, or `Bunny`; `Video:MaxSizeBytes` = 1 GB, `MaxDurationSeconds` = 360, `UploadLinkMinutes` = 120, `PlaybackMinutes` = 60, `FeedPoolSize` = 500; `RateLimits:VideoUploadsPerDay` = 5; `Video:FakeSampleStreamUrl`, development only, the stream every fake video plays) | `api/Api/appsettings.json`; override with `Video__Provider=…` etc. |
+| Bunny Stream (`Video:Bunny:LibraryId`, `ApiKey`, `TokenKey`, `WebhookKey`, `CdnHostname`). All are required with `Video:Provider=Bunny`. | Environment variables only for the keys (`Video__Bunny__ApiKey=…`), never appsettings. |
+| Sign-in length (`Auth:LongSessionDays` = 21: Parents and Specialists, unless they're also Admin or Moderator, stay signed in for 21 days from signing in, on the web and on phones; everyone else `CookieDays` / `RefreshTokenDays` = 14, renewed while in use) | `api/Api/appsettings.json`; override with `Auth__LongSessionDays=…`. |
+| Container and Azure (`Database:MigrateOnStartup`, `Demo:*`) | See `deploy/azure/README.md`. |
 | Monthly groups (`Cohorts:HighestMonth` = 35, the last "Month N" group; `Cohorts:ScheduleEnabled`, `Cohorts:RunAtUtc` = 02:00, `Cohorts:BatchSize`) | `api/Api/appsettings.json`; override with `Cohorts__HighestMonth=…` etc. Turn the schedule off when another host (e.g. an Azure Functions timer) runs the job. |
-| Web app's API address | `VITE_API_BASE_URL` in the repo-root `.env`. If it's missing, the page says "The Village isn't configured". |
+| Web app's API address | `VITE_API_BASE_URL` in the repo-root `.env` (for `npm run dev`). Empty means the API is on the same site, as in the published app and the container. |
 | Local database password | `POSTGRES_PASSWORD` in `.env` (default `village_dev`, local only). |
 
-## 7. Troubleshooting
+## 7. Deploy to Azure
+
+One container image (the `Dockerfile` at the repo root: the API serving the built web app) runs on Azure App Service with PostgreSQL Flexible Server and Key Vault:
+
+```sh
+brew install azure-cli && az login
+ADMIN_EMAIL=you@example.com deploy/azure/deploy.sh
+```
+
+What it creates, what it costs, and what isn't set up yet (real video uploads, email): `deploy/azure/README.md`. To try the image locally: `docker build -t village .`, then run it with `ConnectionStrings__Default` pointing at a database.
+
+## 8. Troubleshooting
 
 | Problem | Fix |
 |---------|-----|
@@ -204,4 +236,8 @@ docker exec -it village-db psql -U village -d village                        # S
 | "Verify your email address to post" | Email verification is off, so new accounts are unverified. Mark yours verified with the SQL under **Try posting** (section 3). |
 | "We couldn't load the house rules" | The house-rules endpoints aren't built yet. Accept them with the SQL under **Try posting** (section 3). |
 | Other people can't see my post | It's waiting for review ("Awaiting review"). A Moderator approves it (section 3), or start the API with `Posting__ReviewAllPosts=false`. |
+| No **Upload video** link | Only Mentors, Specialists and Admins can upload. An Admin gives the role with `PUT /api/v1/users/{id}/roles`. |
+| "Read and accept the house rules before uploading" or "Verify your email address to upload videos" | Uploading needs what posting needs: use the SQL under **Try posting** (section 3). |
+| A video stays on "Processing" | With the local stand-in it finishes about 3 seconds after the upload, unless the API restarted in between (start a new upload). With Cloudflare, check the webhook address is public and `Video__Cloudflare__WebhookSecret` matches. |
+| API won't start: "Video:Provider is Cloudflare but these settings are missing" | Set the named `Video__Cloudflare__*` variables, or use `Video__Provider=Local`. |
 | Comments, likes, Report or Block fail with an error | Their API endpoints aren't built yet (SPEC.md Sprint 4). They work in the web tests only. |

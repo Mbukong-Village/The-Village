@@ -1,4 +1,4 @@
-# Local development database only. Production uses Azure Database for PostgreSQL.
+# Local services: the database, and (profile "alerts") the ntfy server that sends alerts to the phone.
 services:
   db:
     image: postgres:18
@@ -17,5 +17,38 @@ services:
       timeout: 3s
       retries: 10
 
+  # Alerts to the phone (SPEC.md Sprint 12, "Operations"). Not started by a plain `docker compose up`:
+  # start it with `docker compose --profile alerts up -d --wait`.
+  # Access control is on: nobody can read or send until you create accounts, once:
+  #   docker exec -it village-ntfy ntfy user add village-api          (the API and the watchdog send as it)
+  #   docker exec -it village-ntfy ntfy access village-api village-alerts write-only
+  #   docker exec -it village-ntfy ntfy token add village-api         -> set Alerts__Ntfy__Token to this token
+  #   docker exec -it village-ntfy ntfy user add phone                (your phone's ntfy app signs in as it)
+  #   docker exec -it village-ntfy ntfy access phone village-alerts read-only
+  # Then in the phone's ntfy app: add the server http://<this laptop's Wi-Fi address>:8091, sign in as
+  # "phone", subscribe to "village-alerts", and allow urgent messages to override Do Not Disturb.
+  ntfy:
+    image: binwiederhier/ntfy:v2.11.0
+    container_name: village-ntfy
+    profiles: [alerts]
+    command: serve
+    environment:
+      NTFY_BASE_URL: ${NTFY_BASE_URL:-http://localhost:8091}
+      NTFY_AUTH_FILE: /var/lib/ntfy/user.db
+      NTFY_AUTH_DEFAULT_ACCESS: deny-all
+      NTFY_CACHE_FILE: /var/lib/ntfy/cache.db
+      NTFY_CACHE_DURATION: 24h
+    ports:
+      - "8091:80"
+    volumes:
+      - village-ntfy-data:/var/lib/ntfy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --tries=1 -O - http://localhost/v1/health | grep -q healthy"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
 volumes:
   village-db-data:
+  village-ntfy-data:

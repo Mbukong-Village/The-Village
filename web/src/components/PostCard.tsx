@@ -1,7 +1,7 @@
 import { useId, type Ref } from 'react'
 import { Link } from 'react-router'
-import type { Post } from '../api/types'
-import { actionsFor, commentCountText, likeCountText, postPath, timeAgo } from '../lib/postText'
+import type { Post } from '@village/client/api/types'
+import { actionsFor, commentCountText, likeCountText, postPath, timeAgo } from '@village/client/lib/postText'
 import { ActionsMenu, type ContentAction } from './ActionsMenu'
 import { PostLabels, PostStatusNote } from './PostStatus'
 

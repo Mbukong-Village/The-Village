@@ -4,9 +4,9 @@ import { useAuth } from '../auth/AuthContext'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { TextField } from '../components/TextField'
-import { friendlyError } from '../lib/errors'
+import { friendlyError } from '@village/client/lib/errors'
 import { useForm } from '../lib/useForm'
-import { emailError } from '../lib/validators'
+import { emailError } from '@village/client/lib/validators'
 
 export function LoginPage() {
   const { login } = useAuth()

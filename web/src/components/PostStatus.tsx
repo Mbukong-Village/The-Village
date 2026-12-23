@@ -1,4 +1,4 @@
-import type { Post } from '../api/types'
+import type { Post } from '@village/client/api/types'
 
 // The labels beside a post's author: the team badge, and the writer's own review status.
 export function PostLabels({ post }: { post: Post }) {

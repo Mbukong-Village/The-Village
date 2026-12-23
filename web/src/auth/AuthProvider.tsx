@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { authApi } from '../api/authApi'
-import type { Me } from '../api/types'
-import { friendlyError } from '../lib/errors'
+import type { Me } from '@village/client/api/types'
+import { friendlyError } from '@village/client/lib/errors'
 import { AuthContext, type AuthState } from './AuthContext'
 
 // Loads the signed-in user once. A failure other than "signed out" (getMe returns null for a 401)

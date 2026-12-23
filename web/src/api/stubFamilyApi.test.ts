@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { stubAuthApi } from './stubAuthApi'
-import { stubFamilyApi as api } from './stubFamilyApi'
-import { ApiError } from './types'
+import { stubAuthApi } from '@village/client/api/stubAuthApi'
+import { stubFamilyApi as api } from '@village/client/api/stubFamilyApi'
+import { ApiError } from '@village/client/api/types'
 
 // The stub must follow the same rules as the real API, or page tests would pass against wrong behaviour.
 describe('stubFamilyApi', () => {

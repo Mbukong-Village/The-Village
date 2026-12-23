@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import type { ReportReason } from '../api/types'
-import { REPORT_NOTE_MAX, REPORT_REASONS } from '../lib/postText'
+import type { ReportReason } from '@village/client/api/types'
+import { REPORT_NOTE_MAX, REPORT_REASONS } from '@village/client/lib/postText'
 import { ConfirmDialog } from './ConfirmDialog'
 
 // Report a post or comment: a reason (required) and an optional note.

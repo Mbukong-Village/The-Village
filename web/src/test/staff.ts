@@ -1,7 +1,7 @@
-import { stubAuthApi, stubSetRoles } from '../api/stubAuthApi'
-import { stubCommunityApi } from '../api/stubCommunityApi'
-import { STUB_HOUSE_RULES, STUB_SLEEP_ID, stubPostApi } from '../api/stubPostApi'
-import type { Post } from '../api/types'
+import { stubAuthApi, stubSetRoles } from '@village/client/api/stubAuthApi'
+import { stubCommunityApi } from '@village/client/api/stubCommunityApi'
+import { STUB_HOUSE_RULES, STUB_SLEEP_ID, stubPostApi } from '@village/client/api/stubPostApi'
+import type { Post } from '@village/client/api/types'
 import { DEMO } from './renderApp'
 import { signInDemo } from './family'
 

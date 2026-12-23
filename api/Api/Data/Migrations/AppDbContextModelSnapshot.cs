@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
+using NpgsqlTypes;
 
 #nullable disable
 
@@ -16,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209023425_TeamAccount";
+    public override string LastMigrationId => "20261223233942_DataProtectionKeys";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -28,6 +29,172 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
         NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+        modelBuilder.Entity("Api.Data.Entities.AssistantConversation", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid?>("ChildId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("child_id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<DateTimeOffset>("LastMessageAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_message_at");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_assistant_conversations");
+
+                b.HasIndex("ChildId")
+                    .HasDatabaseName("ix_assistant_conversations_child_id");
+
+                b.HasIndex("LastMessageAt")
+                    .HasDatabaseName("ix_assistant_conversations_last_message_at");
+
+                b.HasIndex("UserId", "LastMessageAt")
+                    .IsDescending(false, true)
+                    .HasDatabaseName("ix_assistant_conversations_user_id_last_message_at");
+
+                b.ToTable("assistant_conversations");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.AssistantMessage", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid[]>("CitedResourceIds")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid[]")
+                    .HasColumnName("cited_resource_ids")
+                    .HasDefaultValueSql("'{}'::uuid[]");
+
+                b.Property<Guid>("ConversationId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("conversation_id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Feedback")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("feedback");
+
+                b.Property<string>("FeedbackReason")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("feedback_reason");
+
+                b.Property<string>("Outcome")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("outcome");
+
+                b.Property<int?>("PromptVersion")
+                    .HasColumnType("integer")
+                    .HasColumnName("prompt_version");
+
+                b.Property<string>("Role")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("role");
+
+                b.PrimitiveCollection<string[]>("SafetyTopics")
+                    .HasColumnType("text[]")
+                    .HasColumnName("safety_topics");
+
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)")
+                    .HasColumnName("text");
+
+                b.HasKey("Id")
+                    .HasName("pk_assistant_messages");
+
+                b.HasIndex("ConversationId", "CreatedAt")
+                    .HasDatabaseName("ix_assistant_messages_conversation_id_created_at");
+
+                b.ToTable("assistant_messages", t =>
+                    {
+                        t.HasCheckConstraint("ck_assistant_messages_feedback", "(feedback IS NULL OR role = 'Assistant') AND (feedback_reason IS NULL OR feedback = 'NotHelpful')");
+
+                        t.HasCheckConstraint("ck_assistant_messages_outcome", "(role = 'User') = (outcome IS NULL)");
+
+                        t.HasCheckConstraint("ck_assistant_messages_safety_topics", "(outcome = 'SafeGuidance') = (safety_topics IS NOT NULL AND cardinality(safety_topics) >= 1)");
+
+                        t.HasCheckConstraint("ck_assistant_messages_text", "char_length(text) BETWEEN 1 AND 2000");
+                    });
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.AssistantPrompt", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<Guid?>("CreatedBy")
+                    .HasColumnType("uuid")
+                    .HasColumnName("created_by");
+
+                b.Property<bool>("IsActive")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_active");
+
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasMaxLength(8000)
+                    .HasColumnType("character varying(8000)")
+                    .HasColumnName("text");
+
+                b.Property<int>("Version")
+                    .HasColumnType("integer")
+                    .HasColumnName("version");
+
+                b.HasKey("Id")
+                    .HasName("pk_assistant_prompts");
+
+                b.HasIndex("CreatedBy")
+                    .HasDatabaseName("ix_assistant_prompts_created_by");
+
+                b.HasIndex("Version")
+                    .IsUnique()
+                    .HasDatabaseName("ix_assistant_prompts_version");
+
+                b.HasIndex(new[] { "IsActive" }, "ix_assistant_prompts_active")
+                    .IsUnique()
+                    .HasDatabaseName("ix_assistant_prompts_active")
+                    .HasFilter("is_active");
+
+                b.ToTable("assistant_prompts", t =>
+                    {
+                        t.HasCheckConstraint("ck_assistant_prompts_text", "char_length(btrim(text)) BETWEEN 1 AND 8000");
+
+                        t.HasCheckConstraint("ck_assistant_prompts_version", "version >= 1");
+                    });
+            });
 
         modelBuilder.Entity("Api.Data.Entities.AuditEntry", b =>
             {
@@ -124,6 +291,36 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Api.Data.Entities.CodeOfConductVersion", b =>
+            {
+                b.Property<int>("Version")
+                    .HasColumnType("integer")
+                    .HasColumnName("version");
+
+                b.Property<DateTimeOffset>("PublishedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("published_at");
+
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasMaxLength(20000)
+                    .HasColumnType("character varying(20000)")
+                    .HasColumnName("text");
+
+                b.HasKey("Version")
+                    .HasName("pk_codes_of_conduct");
+
+                b.ToTable("codes_of_conduct");
+
+                b.HasData(
+                    new
+                    {
+                        Version = 1,
+                        PublishedAt = new DateTimeOffset(new DateTime(2026, 12, 23, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                        Text = "[PLACEHOLDER] Mentor code of conduct: listen first, stay within your experience, keep what parents share private, and never meet a child alone."
+                    });
+            });
+
         modelBuilder.Entity("Api.Data.Entities.CohortMoveEvent", b =>
             {
                 b.Property<Guid>("Id")
@@ -164,6 +361,29 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_cohort_move_events_user_id_moved_on");
 
                 b.ToTable("cohort_move_events");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.CommentLike", b =>
+            {
+                b.Property<Guid>("CommentId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("comment_id");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.HasKey("CommentId", "UserId")
+                    .HasName("pk_comment_likes");
+
+                b.HasIndex(new[] { "UserId" }, "ix_comment_likes_user")
+                    .HasDatabaseName("ix_comment_likes_user");
+
+                b.ToTable("comment_likes");
             });
 
         modelBuilder.Entity("Api.Data.Entities.Community", b =>
@@ -654,6 +874,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_at");
 
+                b.Property<string>("Note")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("note");
+
                 b.Property<string>("Reason")
                     .IsRequired()
                     .HasMaxLength(50)
@@ -663,6 +888,14 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("ReporterId")
                     .HasColumnType("uuid")
                     .HasColumnName("reporter_id");
+
+                b.Property<DateTimeOffset?>("ResolvedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("resolved_at");
+
+                b.Property<Guid?>("ResolvedById")
+                    .HasColumnType("uuid")
+                    .HasColumnName("resolved_by_id");
 
                 b.Property<string>("Status")
                     .IsRequired()
@@ -686,11 +919,53 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("ReporterId")
                     .HasDatabaseName("ix_content_reports_reporter_id");
 
+                b.HasIndex("ResolvedById")
+                    .HasDatabaseName("ix_content_reports_resolved_by_id");
+
+                b.HasIndex(new[] { "TargetType", "TargetId", "ReporterId" }, "ix_content_reports_once")
+                    .IsUnique()
+                    .HasDatabaseName("ix_content_reports_once")
+                    .HasFilter("reporter_id IS NOT NULL");
+
                 b.HasIndex(new[] { "TargetType", "TargetId" }, "ix_content_reports_open")
                     .HasDatabaseName("ix_content_reports_open")
                     .HasFilter("status = 'Open'");
 
                 b.ToTable("content_reports");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.CreatorProfile", b =>
+            {
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<string>("Bio")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("bio");
+
+                b.Property<bool>("BioPendingReview")
+                    .HasColumnType("boolean")
+                    .HasColumnName("bio_pending_review");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.HasKey("UserId")
+                    .HasName("pk_creator_profiles");
+
+                b.ToTable("creator_profiles", t =>
+                    {
+                        t.HasCheckConstraint("ck_creator_profiles_bio", "bio IS NULL OR char_length(btrim(bio)) BETWEEN 1 AND 200");
+
+                        t.HasCheckConstraint("ck_creator_profiles_pending", "NOT bio_pending_review OR bio IS NOT NULL");
+                    });
             });
 
         modelBuilder.Entity("Api.Data.Entities.Family", b =>
@@ -1039,6 +1314,514 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Api.Data.Entities.KidsChildSettings", b =>
+            {
+                b.Property<Guid>("ChildId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("child_id");
+
+                b.Property<int?>("DailyMinutes")
+                    .HasColumnType("integer")
+                    .HasColumnName("daily_minutes");
+
+                b.Property<DateOnly?>("ExtraMinutesDate")
+                    .HasColumnType("date")
+                    .HasColumnName("extra_minutes_date");
+
+                b.Property<int>("ExtraMinutesToday")
+                    .HasColumnType("integer")
+                    .HasColumnName("extra_minutes_today");
+
+                b.Property<bool>("PlayNext")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false)
+                    .HasColumnName("play_next");
+
+                b.Property<string>("TimeZone")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("time_zone");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.HasKey("ChildId")
+                    .HasName("pk_kids_child_settings");
+
+                b.ToTable("kids_child_settings", t =>
+                    {
+                        t.HasCheckConstraint("ck_kids_child_settings_daily_minutes", "daily_minutes IS NULL OR daily_minutes BETWEEN 15 AND 240");
+
+                        t.HasCheckConstraint("ck_kids_child_settings_extra_minutes", "extra_minutes_today >= 0 AND (extra_minutes_today = 0 OR extra_minutes_date IS NOT NULL)");
+
+                        t.HasCheckConstraint("ck_kids_child_settings_time_zone", "char_length(time_zone) >= 1");
+                    });
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.KidsWatchEntry", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("ChildId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("child_id");
+
+                b.Property<int>("Seconds")
+                    .HasColumnType("integer")
+                    .HasColumnName("seconds");
+
+                b.Property<DateTimeOffset>("StartedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("started_at");
+
+                b.Property<Guid?>("VideoId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("video_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_kids_watch_history");
+
+                b.HasIndex("VideoId")
+                    .HasDatabaseName("ix_kids_watch_history_video_id");
+
+                b.HasIndex("ChildId", "StartedAt")
+                    .IsDescending(false, true)
+                    .HasDatabaseName("ix_kids_watch_history_child_id_started_at");
+
+                b.ToTable("kids_watch_history", t =>
+                    {
+                        t.HasCheckConstraint("ck_kids_watch_history_seconds", "seconds >= 0");
+                    });
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.KidsZonePin", b =>
+            {
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<int>("FailedAttempts")
+                    .HasColumnType("integer")
+                    .HasColumnName("failed_attempts");
+
+                b.Property<DateTimeOffset?>("LockedUntil")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("locked_until");
+
+                b.Property<string>("PinHash")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("pin_hash");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.HasKey("UserId")
+                    .HasName("pk_kids_zone_pins");
+
+                b.ToTable("kids_zone_pins", t =>
+                    {
+                        t.HasCheckConstraint("ck_kids_zone_pins_failed_attempts", "failed_attempts >= 0");
+
+                        t.HasCheckConstraint("ck_kids_zone_pins_hash", "char_length(pin_hash) >= 1");
+                    });
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.LiveSession", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("AcsRoomId")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("acs_room_id");
+
+                b.Property<DateTimeOffset?>("CancelledAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("cancelled_at");
+
+                b.Property<Guid?>("CancelledById")
+                    .HasColumnType("uuid")
+                    .HasColumnName("cancelled_by_id");
+
+                b.Property<int>("Capacity")
+                    .HasColumnType("integer")
+                    .HasColumnName("capacity");
+
+                b.Property<Guid>("CommunityId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("community_id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Description")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)")
+                    .HasColumnName("description");
+
+                b.Property<int>("DurationMinutes")
+                    .HasColumnType("integer")
+                    .HasColumnName("duration_minutes");
+
+                b.Property<bool>("FlaggedByScreening")
+                    .HasColumnType("boolean")
+                    .HasColumnName("flagged_by_screening");
+
+                b.Property<Guid>("HostId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("host_id");
+
+                b.Property<DateTimeOffset?>("LockedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("locked_at");
+
+                b.Property<DateTimeOffset>("StartsAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("starts_at");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("status");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(80)
+                    .HasColumnType("character varying(80)")
+                    .HasColumnName("title");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.HasKey("Id")
+                    .HasName("pk_sessions");
+
+                b.HasIndex("CancelledById")
+                    .HasDatabaseName("ix_sessions_cancelled_by_id");
+
+                b.HasIndex(new[] { "CommunityId", "StartsAt" }, "ix_sessions_community_upcoming")
+                    .HasDatabaseName("ix_sessions_community_upcoming")
+                    .HasFilter("status = 'Scheduled'");
+
+                b.HasIndex(new[] { "HostId" }, "ix_sessions_host")
+                    .HasDatabaseName("ix_sessions_host");
+
+                b.HasIndex(new[] { "AcsRoomId" }, "ix_sessions_room")
+                    .IsUnique()
+                    .HasDatabaseName("ix_sessions_room")
+                    .HasFilter("acs_room_id IS NOT NULL");
+
+                b.HasIndex(new[] { "StartsAt" }, "ix_sessions_scheduled_start")
+                    .HasDatabaseName("ix_sessions_scheduled_start")
+                    .HasFilter("status = 'Scheduled'");
+
+                b.ToTable("sessions", t =>
+                    {
+                        t.HasCheckConstraint("ck_sessions_cancelled", "(status = 'Cancelled') = (cancelled_at IS NOT NULL)");
+
+                        t.HasCheckConstraint("ck_sessions_capacity", "capacity BETWEEN 2 AND 100");
+
+                        t.HasCheckConstraint("ck_sessions_duration", "duration_minutes BETWEEN 15 AND 180");
+
+                        t.HasCheckConstraint("ck_sessions_title", "char_length(btrim(title)) >= 1");
+                    });
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.MentorApplication", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CodeOfConductAcceptedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("code_of_conduct_accepted_at");
+
+                b.Property<int>("CodeOfConductVersion")
+                    .HasColumnType("integer")
+                    .HasColumnName("code_of_conduct_version");
+
+                b.Property<DateTimeOffset?>("DecidedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("decided_at");
+
+                b.Property<DateTimeOffset?>("ReferencesDeletedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("references_deleted_at");
+
+                b.Property<string>("Statement")
+                    .IsRequired()
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)")
+                    .HasColumnName("statement");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("status");
+
+                b.Property<DateTimeOffset>("SubmittedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("submitted_at");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_mentor_applications");
+
+                b.HasIndex("CodeOfConductVersion")
+                    .HasDatabaseName("ix_mentor_applications_code_of_conduct_version");
+
+                b.HasIndex(new[] { "UserId" }, "ix_mentor_applications_open")
+                    .IsUnique()
+                    .HasDatabaseName("ix_mentor_applications_open")
+                    .HasFilter("status IN ('Submitted', 'InReview', 'Approved', 'Suspended')");
+
+                b.HasIndex(new[] { "Status", "SubmittedAt", "Id" }, "ix_mentor_applications_queue")
+                    .HasDatabaseName("ix_mentor_applications_queue");
+
+                b.ToTable("mentor_applications", t =>
+                    {
+                        t.HasCheckConstraint("ck_mentor_applications_decided", "status NOT IN ('Approved', 'Rejected', 'Suspended') OR decided_at IS NOT NULL");
+
+                        t.HasCheckConstraint("ck_mentor_applications_statement", "char_length(btrim(statement)) >= 1");
+                    });
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.MentorApplicationEvent", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("ApplicationId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("application_id");
+
+                b.Property<Guid?>("ChangedById")
+                    .HasColumnType("uuid")
+                    .HasColumnName("changed_by_id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("FromStatus")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("from_status");
+
+                b.Property<string>("Note")
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)")
+                    .HasColumnName("note");
+
+                b.Property<string>("ToStatus")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("to_status");
+
+                b.HasKey("Id")
+                    .HasName("pk_mentor_application_events");
+
+                b.HasIndex("ChangedById")
+                    .HasDatabaseName("ix_mentor_application_events_changed_by_id");
+
+                b.HasIndex(new[] { "ApplicationId", "CreatedAt" }, "ix_mentor_application_events_history")
+                    .HasDatabaseName("ix_mentor_application_events_history");
+
+                b.ToTable("mentor_application_events", t =>
+                    {
+                        t.HasCheckConstraint("ck_mentor_application_events_note", "to_status NOT IN ('Rejected', 'Suspended') OR (note IS NOT NULL AND char_length(btrim(note)) >= 1)");
+                    });
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.MentorReference", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("ApplicationId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("application_id");
+
+                b.Property<string>("Email")
+                    .HasMaxLength(254)
+                    .HasColumnType("character varying(254)")
+                    .HasColumnName("email");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("name");
+
+                b.Property<string>("Phone")
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)")
+                    .HasColumnName("phone");
+
+                b.Property<string>("Relationship")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("relationship");
+
+                b.HasKey("Id")
+                    .HasName("pk_mentor_application_references");
+
+                b.HasIndex(new[] { "ApplicationId" }, "ix_mentor_references_application")
+                    .HasDatabaseName("ix_mentor_references_application");
+
+                b.ToTable("mentor_application_references", t =>
+                    {
+                        t.HasCheckConstraint("ck_mentor_references_contact", "email IS NOT NULL OR phone IS NOT NULL");
+
+                        t.HasCheckConstraint("ck_mentor_references_name", "char_length(btrim(name)) >= 1");
+                    });
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.Notification", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<bool>("Email")
+                    .HasColumnType("boolean")
+                    .HasColumnName("email");
+
+                b.Property<DateTimeOffset?>("EmailedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("emailed_at");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)")
+                    .HasColumnName("kind");
+
+                b.Property<Guid?>("MentorApplicationId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("mentor_application_id");
+
+                b.Property<DateTimeOffset?>("ReadAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("read_at");
+
+                b.Property<Guid?>("SessionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("session_id");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<Guid?>("VideoId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("video_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_notifications");
+
+                b.HasIndex("MentorApplicationId")
+                    .HasDatabaseName("ix_notifications_mentor_application_id");
+
+                b.HasIndex("SessionId")
+                    .HasDatabaseName("ix_notifications_session_id");
+
+                b.HasIndex("VideoId")
+                    .HasDatabaseName("ix_notifications_video_id");
+
+                b.HasIndex(new[] { "CreatedAt" }, "ix_notifications_to_email")
+                    .HasDatabaseName("ix_notifications_to_email")
+                    .HasFilter("email AND emailed_at IS NULL");
+
+                b.HasIndex(new[] { "UserId" }, "ix_notifications_unread")
+                    .HasDatabaseName("ix_notifications_unread")
+                    .HasFilter("read_at IS NULL");
+
+                b.HasIndex(new[] { "UserId", "CreatedAt" }, "ix_notifications_user")
+                    .IsDescending(false, true)
+                    .HasDatabaseName("ix_notifications_user");
+
+                b.HasIndex(new[] { "UserId", "VideoId" }, "ux_notifications_video_commented_unread")
+                    .IsUnique()
+                    .HasDatabaseName("ux_notifications_video_commented_unread")
+                    .HasFilter("kind = 'VideoCommented' AND read_at IS NULL");
+
+                b.ToTable("notifications");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.PendingProviderDeletion", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<int>("Attempts")
+                    .HasColumnType("integer")
+                    .HasColumnName("attempts");
+
+                b.Property<DateTimeOffset?>("LastTriedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_tried_at");
+
+                b.Property<string>("ProviderVideoId")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("provider_video_id");
+
+                b.Property<DateTimeOffset>("RequestedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("requested_at");
+
+                b.HasKey("Id")
+                    .HasName("pk_pending_provider_deletions");
+
+                b.HasIndex("ProviderVideoId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_pending_provider_deletions_provider_video_id");
+
+                b.ToTable("pending_provider_deletions", t =>
+                    {
+                        t.HasCheckConstraint("ck_pending_provider_deletions_attempts", "attempts >= 0");
+                    });
+            });
+
         modelBuilder.Entity("Api.Data.Entities.Post", b =>
             {
                 b.Property<Guid>("Id")
@@ -1172,6 +1955,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("EditedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("edited_at");
+
+                b.Property<int>("LikeCount")
+                    .HasColumnType("integer")
+                    .HasColumnName("like_count");
 
                 b.Property<Guid>("PostId")
                     .HasColumnType("uuid")
@@ -1329,6 +2116,174 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("refresh_tokens");
             });
 
+        modelBuilder.Entity("Api.Data.Entities.Resource", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.PrimitiveCollection<string[]>("AgeRanges")
+                    .IsRequired()
+                    .HasColumnType("text[]")
+                    .HasColumnName("age_ranges");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<Guid?>("CreatedBy")
+                    .HasColumnType("uuid")
+                    .HasColumnName("created_by");
+
+                b.Property<Guid?>("ReviewedBy")
+                    .HasColumnType("uuid")
+                    .HasColumnName("reviewed_by");
+
+                b.Property<DateOnly?>("ReviewedOn")
+                    .HasColumnType("date")
+                    .HasColumnName("reviewed_on");
+
+                b.Property<string>("ReviewerName")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("reviewer_name");
+
+                b.Property<NpgsqlTsVector>("Search")
+                    .IsRequired()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("tsvector")
+                    .HasColumnName("search")
+                    .HasComputedColumnSql("setweight(to_tsvector('english', title), 'A') || setweight(to_tsvector('english', resource_topics_text(topics)), 'B') || setweight(to_tsvector('english', summary), 'C')", true);
+
+                b.Property<string>("SourceName")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("source_name");
+
+                b.Property<string>("SourceUrl")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("source_url");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("status");
+
+                b.Property<string>("Summary")
+                    .IsRequired()
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)")
+                    .HasColumnName("summary");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("character varying(120)")
+                    .HasColumnName("title");
+
+                b.PrimitiveCollection<string[]>("Topics")
+                    .IsRequired()
+                    .HasColumnType("text[]")
+                    .HasColumnName("topics");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<uint>("xmin")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id")
+                    .HasName("pk_resources");
+
+                var index = b.HasIndex("AgeRanges")
+                    .HasDatabaseName("ix_resources_age_ranges");
+
+                NpgsqlIndexBuilderExtensions.HasMethod(index, "gin");
+
+                b.HasIndex("CreatedBy")
+                    .HasDatabaseName("ix_resources_created_by");
+
+                b.HasIndex("ReviewedBy")
+                    .HasDatabaseName("ix_resources_reviewed_by");
+
+                var index0 = b.HasIndex("Topics")
+                    .HasDatabaseName("ix_resources_topics");
+
+                NpgsqlIndexBuilderExtensions.HasMethod(index0, "gin");
+
+                b.HasIndex("Status", "UpdatedAt")
+                    .HasDatabaseName("ix_resources_status_updated_at");
+
+                var index1 = b.HasIndex(new[] { "Search" }, "ix_resources_search")
+                    .HasDatabaseName("ix_resources_search")
+                    .HasFilter("status = 'Reviewed'");
+
+                NpgsqlIndexBuilderExtensions.HasMethod(index1, "gin");
+
+                var index2 = b.HasIndex(new[] { "Title" }, "ix_resources_title_trgm")
+                    .HasDatabaseName("ix_resources_title_trgm")
+                    .HasFilter("status = 'Reviewed'");
+
+                NpgsqlIndexBuilderExtensions.HasMethod(index2, "gin");
+                NpgsqlIndexBuilderExtensions.HasOperators(index2, new[] { "gin_trgm_ops" });
+
+                b.ToTable("resources", t =>
+                    {
+                        t.HasCheckConstraint("ck_resources_age_ranges", "cardinality(age_ranges) >= 1");
+
+                        t.HasCheckConstraint("ck_resources_review", "(status <> 'Reviewed' OR (reviewer_name IS NOT NULL AND char_length(btrim(reviewer_name)) >= 1 AND reviewed_on IS NOT NULL)) AND (status <> 'Draft' OR (reviewer_name IS NULL AND reviewed_on IS NULL AND reviewed_by IS NULL))");
+
+                        t.HasCheckConstraint("ck_resources_source_name", "char_length(btrim(source_name)) BETWEEN 1 AND 100");
+
+                        t.HasCheckConstraint("ck_resources_source_url", "source_url LIKE 'https://_%'");
+
+                        t.HasCheckConstraint("ck_resources_summary", "char_length(btrim(summary)) BETWEEN 1 AND 1000");
+
+                        t.HasCheckConstraint("ck_resources_title", "char_length(btrim(title)) BETWEEN 1 AND 120");
+
+                        t.HasCheckConstraint("ck_resources_topics", "cardinality(topics) >= 1");
+                    });
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.RightsDeclaration", b =>
+            {
+                b.Property<Guid>("VideoId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("video_id");
+
+                b.Property<DateTimeOffset>("AcceptedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("accepted_at");
+
+                b.Property<int>("DeclarationVersion")
+                    .HasColumnType("integer")
+                    .HasColumnName("declaration_version");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("VideoId")
+                    .HasName("pk_rights_declarations");
+
+                b.HasIndex(new[] { "UserId" }, "ix_rights_declarations_user")
+                    .HasDatabaseName("ix_rights_declarations_user");
+
+                b.ToTable("rights_declarations", t =>
+                    {
+                        t.HasCheckConstraint("ck_rights_declarations_version", "declaration_version >= 1");
+                    });
+            });
+
         modelBuilder.Entity("Api.Data.Entities.Role", b =>
             {
                 b.Property<Guid>("Id")
@@ -1404,6 +2359,14 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                         Description = "Full access, including approving roles",
                         Name = "Admin",
                         NormalizedName = "ADMIN"
+                    },
+                    new
+                    {
+                        Id = new Guid("0b6f1a7e-1c1e-4d2a-9a01-000000000006"),
+                        ConcurrencyStamp = "0b6f1a7e-1c1e-4d2a-9a01-000000000006",
+                        Description = "Badge granted by an Admin; can upload up to 10 videos a day",
+                        Name = "Creator",
+                        NormalizedName = "CREATOR"
                     });
             });
 
@@ -1472,6 +2435,145 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("scheduled_job_runs");
             });
 
+        modelBuilder.Entity("Api.Data.Entities.SessionChatMessage", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("AuthorId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("author_id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<DateTimeOffset?>("DeletedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("deleted_at");
+
+                b.Property<Guid?>("DeletedById")
+                    .HasColumnType("uuid")
+                    .HasColumnName("deleted_by_id");
+
+                b.Property<bool>("FlaggedByScreening")
+                    .HasColumnType("boolean")
+                    .HasColumnName("flagged_by_screening");
+
+                b.Property<Guid>("SessionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("session_id");
+
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("text");
+
+                b.HasKey("Id")
+                    .HasName("pk_session_chat_messages");
+
+                b.HasIndex("AuthorId")
+                    .HasDatabaseName("ix_session_chat_messages_author_id");
+
+                b.HasIndex("DeletedById")
+                    .HasDatabaseName("ix_session_chat_messages_deleted_by_id");
+
+                b.HasIndex(new[] { "SessionId", "CreatedAt" }, "ix_session_chat_messages_session")
+                    .HasDatabaseName("ix_session_chat_messages_session");
+
+                b.ToTable("session_chat_messages", t =>
+                    {
+                        t.HasCheckConstraint("ck_session_chat_messages_text", "char_length(btrim(text)) >= 1");
+                    });
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.SessionRegistration", b =>
+            {
+                b.Property<Guid>("SessionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("session_id");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<string>("AcsUserId")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("acs_user_id");
+
+                b.Property<bool>("Muted")
+                    .HasColumnType("boolean")
+                    .HasColumnName("muted");
+
+                b.Property<DateTimeOffset?>("RegisteredAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("registered_at");
+
+                b.Property<DateTimeOffset>("RequestedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("requested_at");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("status");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.HasKey("SessionId", "UserId")
+                    .HasName("pk_session_registrations");
+
+                b.HasIndex(new[] { "SessionId", "Status", "RequestedAt" }, "ix_session_registrations_queue")
+                    .HasDatabaseName("ix_session_registrations_queue");
+
+                b.HasIndex(new[] { "UserId" }, "ix_session_registrations_user")
+                    .HasDatabaseName("ix_session_registrations_user");
+
+                b.ToTable("session_registrations", t =>
+                    {
+                        t.HasCheckConstraint("ck_session_registrations_registered_at", "status <> 'Registered' OR registered_at IS NOT NULL");
+                    });
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.SessionReminderSent", b =>
+            {
+                b.Property<Guid>("SessionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("session_id");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<string>("Kind")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("kind");
+
+                b.Property<DateTimeOffset>("StartsAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("starts_at");
+
+                b.Property<DateTimeOffset>("SentAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("sent_at");
+
+                b.HasKey("SessionId", "UserId", "Kind", "StartsAt")
+                    .HasName("pk_session_reminders_sent");
+
+                b.HasIndex("UserId")
+                    .HasDatabaseName("ix_session_reminders_sent_user_id");
+
+                b.ToTable("session_reminders_sent");
+            });
+
         modelBuilder.Entity("Api.Data.Entities.User", b =>
             {
                 b.Property<Guid>("Id")
@@ -1487,6 +2589,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsConcurrencyToken()
                     .HasColumnType("text")
                     .HasColumnName("concurrency_stamp");
+
+                b.Property<string>("Country")
+                    .HasMaxLength(2)
+                    .HasColumnType("character varying(2)")
+                    .HasColumnName("country");
 
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone")
@@ -1573,7 +2680,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsUnique()
                     .HasDatabaseName("ix_users_normalized_user_name");
 
-                b.ToTable("users");
+                b.ToTable("users", t =>
+                    {
+                        t.HasCheckConstraint("ck_users_country", "country IS NULL OR country ~ '^[A-Z]{2}$'");
+                    });
             });
 
         modelBuilder.Entity("Api.Data.Entities.UserBlock", b =>
@@ -1627,6 +2737,509 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_user_roles_role_id");
 
                 b.ToTable("user_roles");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.Video", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<int>("CommentCount")
+                    .HasColumnType("integer")
+                    .HasColumnName("comment_count");
+
+                b.Property<Guid>("CommunityId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("community_id");
+
+                b.Property<string>("ContentType")
+                    .IsRequired()
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)")
+                    .HasColumnName("content_type");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<long>("DeclaredSizeBytes")
+                    .HasColumnType("bigint")
+                    .HasColumnName("declared_size_bytes");
+
+                b.Property<DateTimeOffset?>("DeletedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("deleted_at");
+
+                b.Property<string>("Description")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("description");
+
+                b.Property<double?>("DurationSeconds")
+                    .HasColumnType("double precision")
+                    .HasColumnName("duration_seconds");
+
+                b.Property<DateTimeOffset?>("EditedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("edited_at");
+
+                b.Property<string>("FailureCode")
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)")
+                    .HasColumnName("failure_code");
+
+                b.Property<bool>("FlaggedByScreening")
+                    .HasColumnType("boolean")
+                    .HasColumnName("flagged_by_screening");
+
+                b.Property<bool>("IsKidSafe")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_kid_safe");
+
+                b.Property<int>("LikeCount")
+                    .HasColumnType("integer")
+                    .HasColumnName("like_count");
+
+                b.Property<DateTimeOffset?>("ProcessedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("processed_at");
+
+                b.Property<DateTimeOffset?>("ProviderDeletedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("provider_deleted_at");
+
+                b.Property<string>("ProviderVideoId")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("provider_video_id");
+
+                b.Property<DateTimeOffset?>("PublishedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("published_at");
+
+                b.Property<string>("RejectionCode")
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)")
+                    .HasColumnName("rejection_code");
+
+                b.Property<string>("RejectionReason")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("rejection_reason");
+
+                b.Property<DateTimeOffset?>("ReviewedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("reviewed_at");
+
+                b.Property<Guid?>("ReviewedById")
+                    .HasColumnType("uuid")
+                    .HasColumnName("reviewed_by_id");
+
+                b.Property<long?>("SizeBytes")
+                    .HasColumnType("bigint")
+                    .HasColumnName("size_bytes");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("status");
+
+                b.Property<DateTimeOffset?>("SubmittedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("submitted_at");
+
+                b.Property<string>("ThumbnailFileName")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("thumbnail_file_name");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(80)
+                    .HasColumnType("character varying(80)")
+                    .HasColumnName("title");
+
+                b.Property<DateTimeOffset>("UploadExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("upload_expires_at");
+
+                b.Property<DateTimeOffset?>("UploadedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("uploaded_at");
+
+                b.Property<Guid>("UploaderId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("uploader_id");
+
+                b.Property<int>("ViewCount")
+                    .HasColumnType("integer")
+                    .HasColumnName("view_count");
+
+                b.Property<uint>("xmin")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id")
+                    .HasName("pk_videos");
+
+                b.HasIndex("ReviewedById")
+                    .HasDatabaseName("ix_videos_reviewed_by_id");
+
+                b.HasIndex(new[] { "CommunityId", "PublishedAt" }, "ix_videos_community_published")
+                    .IsDescending(false, true)
+                    .HasDatabaseName("ix_videos_community_published")
+                    .HasFilter("status = 'Published' AND deleted_at IS NULL");
+
+                b.HasIndex(new[] { "Status", "UploadExpiresAt" }, "ix_videos_expiry")
+                    .HasDatabaseName("ix_videos_expiry");
+
+                b.HasIndex(new[] { "Id" }, "ix_videos_provider_cleanup")
+                    .HasDatabaseName("ix_videos_provider_cleanup")
+                    .HasFilter("provider_deleted_at IS NULL AND (deleted_at IS NOT NULL OR failure_code IS NOT NULL)");
+
+                b.HasIndex(new[] { "ProviderVideoId" }, "ix_videos_provider_video_id")
+                    .IsUnique()
+                    .HasDatabaseName("ix_videos_provider_video_id");
+
+                b.HasIndex(new[] { "SubmittedAt", "Id" }, "ix_videos_review_queue")
+                    .HasDatabaseName("ix_videos_review_queue")
+                    .HasFilter("status = 'PendingReview' AND deleted_at IS NULL");
+
+                b.HasIndex(new[] { "CreatedAt" }, "ix_videos_unfinished")
+                    .HasDatabaseName("ix_videos_unfinished")
+                    .HasFilter("status IN ('Draft', 'Uploaded', 'Processing') AND deleted_at IS NULL");
+
+                b.HasIndex(new[] { "UploaderId", "CreatedAt" }, "ix_videos_uploader")
+                    .IsDescending(false, true)
+                    .HasDatabaseName("ix_videos_uploader");
+
+                b.ToTable("videos", t =>
+                    {
+                        t.HasCheckConstraint("ck_videos_counts", "like_count >= 0 AND comment_count >= 0 AND view_count >= 0");
+
+                        t.HasCheckConstraint("ck_videos_title", "char_length(btrim(title)) >= 1");
+                    });
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.VideoComment", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("AuthorId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("author_id");
+
+                b.Property<string>("Body")
+                    .IsRequired()
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)")
+                    .HasColumnName("body");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<DateTimeOffset?>("DeletedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("deleted_at");
+
+                b.Property<DateTimeOffset?>("EditedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("edited_at");
+
+                b.Property<int>("LikeCount")
+                    .HasColumnType("integer")
+                    .HasColumnName("like_count");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("status");
+
+                b.Property<Guid>("VideoId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("video_id");
+
+                b.Property<uint>("xmin")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id")
+                    .HasName("pk_video_comments");
+
+                b.HasIndex(new[] { "AuthorId", "CreatedAt" }, "ix_video_comments_author")
+                    .HasDatabaseName("ix_video_comments_author");
+
+                b.HasIndex(new[] { "VideoId", "CreatedAt", "Id" }, "ix_video_comments_thread")
+                    .HasDatabaseName("ix_video_comments_thread")
+                    .HasFilter("deleted_at IS NULL");
+
+                b.ToTable("video_comments", t =>
+                    {
+                        t.HasCheckConstraint("ck_video_comments_body", "char_length(btrim(body)) >= 1");
+                    });
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.VideoCommentLike", b =>
+            {
+                b.Property<Guid>("CommentId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("comment_id");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.HasKey("CommentId", "UserId")
+                    .HasName("pk_video_comment_likes");
+
+                b.HasIndex(new[] { "UserId" }, "ix_video_comment_likes_user")
+                    .HasDatabaseName("ix_video_comment_likes_user");
+
+                b.ToTable("video_comment_likes");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.VideoLike", b =>
+            {
+                b.Property<Guid>("VideoId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("video_id");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.HasKey("VideoId", "UserId")
+                    .HasName("pk_video_likes");
+
+                b.HasIndex(new[] { "UserId" }, "ix_video_likes_user")
+                    .HasDatabaseName("ix_video_likes_user");
+
+                b.ToTable("video_likes");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.VideoNotInterested", b =>
+            {
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<Guid>("VideoId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("video_id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.HasKey("UserId", "VideoId")
+                    .HasName("pk_video_not_interested");
+
+                b.HasIndex("VideoId")
+                    .HasDatabaseName("ix_video_not_interested_video_id");
+
+                b.ToTable("video_not_interested");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.VideoRemoval", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("CommunityId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("community_id");
+
+                b.Property<string>("Description")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("description");
+
+                b.Property<string>("Note")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("note");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)")
+                    .HasColumnName("reason");
+
+                b.Property<DateTimeOffset>("RemovedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("removed_at");
+
+                b.Property<Guid?>("RemovedById")
+                    .HasColumnType("uuid")
+                    .HasColumnName("removed_by_id");
+
+                b.Property<DateTimeOffset?>("RestoredAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("restored_at");
+
+                b.Property<Guid?>("RestoredById")
+                    .HasColumnType("uuid")
+                    .HasColumnName("restored_by_id");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(80)
+                    .HasColumnType("character varying(80)")
+                    .HasColumnName("title");
+
+                b.Property<Guid>("UploaderId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("uploader_id");
+
+                b.Property<Guid>("VideoId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("video_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_video_removals");
+
+                b.HasIndex("RemovedById")
+                    .HasDatabaseName("ix_video_removals_removed_by_id");
+
+                b.HasIndex("RestoredById")
+                    .HasDatabaseName("ix_video_removals_restored_by_id");
+
+                b.HasIndex(new[] { "VideoId" }, "ix_video_removals_active")
+                    .IsUnique()
+                    .HasDatabaseName("ix_video_removals_active")
+                    .HasFilter("restored_at IS NULL");
+
+                b.ToTable("video_removals", t =>
+                    {
+                        t.HasCheckConstraint("ck_video_removals_other_note", "reason <> 'Other' OR (note IS NOT NULL AND char_length(btrim(note)) >= 1)");
+                    });
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.VideoReview", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Decision")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("decision");
+
+                b.Property<bool>("KidSafe")
+                    .HasColumnType("boolean")
+                    .HasColumnName("kid_safe");
+
+                b.Property<string>("Note")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("note");
+
+                b.Property<string>("Reason")
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)")
+                    .HasColumnName("reason");
+
+                b.Property<Guid?>("ReviewerId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("reviewer_id");
+
+                b.Property<Guid>("VideoId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("video_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_video_reviews");
+
+                b.HasIndex("ReviewerId")
+                    .HasDatabaseName("ix_video_reviews_reviewer_id");
+
+                b.HasIndex(new[] { "VideoId", "CreatedAt" }, "ix_video_reviews_video")
+                    .HasDatabaseName("ix_video_reviews_video");
+
+                b.ToTable("video_reviews", t =>
+                    {
+                        t.HasCheckConstraint("ck_video_reviews_kid_safe", "decision = 'Approved' OR NOT kid_safe");
+
+                        t.HasCheckConstraint("ck_video_reviews_other_note", "reason IS DISTINCT FROM 'Other' OR (note IS NOT NULL AND char_length(btrim(note)) >= 1)");
+
+                        t.HasCheckConstraint("ck_video_reviews_reason", "(decision = 'Rejected') = (reason IS NOT NULL)");
+                    });
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.VideoViewRecord", b =>
+            {
+                b.Property<Guid>("VideoId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("video_id");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<DateTimeOffset>("ViewedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("viewed_at");
+
+                b.HasKey("VideoId", "UserId")
+                    .HasName("pk_video_views");
+
+                b.HasIndex(new[] { "UserId" }, "ix_video_views_user")
+                    .HasDatabaseName("ix_video_views_user");
+
+                b.ToTable("video_views");
+            });
+
+        modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasColumnName("id");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("FriendlyName")
+                    .HasColumnType("text")
+                    .HasColumnName("friendly_name");
+
+                b.Property<string>("Xml")
+                    .HasColumnType("text")
+                    .HasColumnName("xml");
+
+                b.HasKey("Id")
+                    .HasName("pk_data_protection_keys");
+
+                b.ToTable("data_protection_keys");
             });
 
         modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
@@ -1740,6 +3353,41 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("user_tokens");
             });
 
+        modelBuilder.Entity("Api.Data.Entities.AssistantConversation", b =>
+            {
+                b.HasOne("Api.Data.Entities.Child", null)
+                    .WithMany()
+                    .HasForeignKey("ChildId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_assistant_conversations_children_child_id");
+
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_assistant_conversations_users_user_id");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.AssistantMessage", b =>
+            {
+                b.HasOne("Api.Data.Entities.AssistantConversation", null)
+                    .WithMany()
+                    .HasForeignKey("ConversationId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_assistant_messages_assistant_conversations_conversation_id");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.AssistantPrompt", b =>
+            {
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("CreatedBy")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_assistant_prompts_users_created_by");
+            });
+
         modelBuilder.Entity("Api.Data.Entities.AuditEntry", b =>
             {
                 b.HasOne("Api.Data.Entities.User", "Actor")
@@ -1787,6 +3435,23 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("From");
 
                 b.Navigation("To");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.CommentLike", b =>
+            {
+                b.HasOne("Api.Data.Entities.PostComment", null)
+                    .WithMany()
+                    .HasForeignKey("CommentId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_comment_likes_post_comments_comment_id");
+
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_comment_likes_users_user_id");
             });
 
         modelBuilder.Entity("Api.Data.Entities.Community", b =>
@@ -1851,6 +3516,22 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("ReporterId")
                     .OnDelete(DeleteBehavior.SetNull)
                     .HasConstraintName("fk_content_reports_users_reporter_id");
+
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("ResolvedById")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_content_reports_users_resolved_by_id");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.CreatorProfile", b =>
+            {
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithOne()
+                    .HasForeignKey("Api.Data.Entities.CreatorProfile", "UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_creator_profiles_users_user_id");
             });
 
         modelBuilder.Entity("Api.Data.Entities.Family", b =>
@@ -1892,6 +3573,136 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("fk_journey_milestones_journey_stages_stage_id");
 
                 b.Navigation("Stage");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.KidsChildSettings", b =>
+            {
+                b.HasOne("Api.Data.Entities.Child", null)
+                    .WithOne()
+                    .HasForeignKey("Api.Data.Entities.KidsChildSettings", "ChildId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_kids_child_settings_children_child_id");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.KidsWatchEntry", b =>
+            {
+                b.HasOne("Api.Data.Entities.Child", null)
+                    .WithMany()
+                    .HasForeignKey("ChildId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_kids_watch_history_children_child_id");
+
+                b.HasOne("Api.Data.Entities.Video", null)
+                    .WithMany()
+                    .HasForeignKey("VideoId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_kids_watch_history_videos_video_id");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.KidsZonePin", b =>
+            {
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithOne()
+                    .HasForeignKey("Api.Data.Entities.KidsZonePin", "UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_kids_zone_pins_users_user_id");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.LiveSession", b =>
+            {
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("CancelledById")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_sessions_users_cancelled_by_id");
+
+                b.HasOne("Api.Data.Entities.Community", null)
+                    .WithMany()
+                    .HasForeignKey("CommunityId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_sessions_communities_community_id");
+
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("HostId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_sessions_users_host_id");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.MentorApplication", b =>
+            {
+                b.HasOne("Api.Data.Entities.CodeOfConductVersion", null)
+                    .WithMany()
+                    .HasForeignKey("CodeOfConductVersion")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_mentor_applications_codes_of_conduct_code_of_conduct_version");
+
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_mentor_applications_users_user_id");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.MentorApplicationEvent", b =>
+            {
+                b.HasOne("Api.Data.Entities.MentorApplication", null)
+                    .WithMany()
+                    .HasForeignKey("ApplicationId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_mentor_application_events_mentor_applications_application_id");
+
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("ChangedById")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_mentor_application_events_users_changed_by_id");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.MentorReference", b =>
+            {
+                b.HasOne("Api.Data.Entities.MentorApplication", null)
+                    .WithMany()
+                    .HasForeignKey("ApplicationId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_mentor_application_references_mentor_applications_applicati");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.Notification", b =>
+            {
+                b.HasOne("Api.Data.Entities.MentorApplication", null)
+                    .WithMany()
+                    .HasForeignKey("MentorApplicationId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_notifications_mentor_applications_mentor_application_id");
+
+                b.HasOne("Api.Data.Entities.LiveSession", null)
+                    .WithMany()
+                    .HasForeignKey("SessionId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_notifications_live_sessions_session_id");
+
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_notifications_users_user_id");
+
+                b.HasOne("Api.Data.Entities.Video", null)
+                    .WithMany()
+                    .HasForeignKey("VideoId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_notifications_videos_video_id");
             });
 
         modelBuilder.Entity("Api.Data.Entities.Post", b =>
@@ -1969,6 +3780,38 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("User");
             });
 
+        modelBuilder.Entity("Api.Data.Entities.Resource", b =>
+            {
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("CreatedBy")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_resources_users_created_by");
+
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("ReviewedBy")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_resources_users_reviewed_by");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.RightsDeclaration", b =>
+            {
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_rights_declarations_users_user_id");
+
+                b.HasOne("Api.Data.Entities.Video", null)
+                    .WithOne()
+                    .HasForeignKey("Api.Data.Entities.RightsDeclaration", "VideoId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_rights_declarations_videos_video_id");
+            });
+
         modelBuilder.Entity("Api.Data.Entities.RoleRequest", b =>
             {
                 b.HasOne("Api.Data.Entities.Role", "Role")
@@ -1988,6 +3831,63 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Role");
 
                 b.Navigation("User");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.SessionChatMessage", b =>
+            {
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("AuthorId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_session_chat_messages_users_author_id");
+
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("DeletedById")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_session_chat_messages_users_deleted_by_id");
+
+                b.HasOne("Api.Data.Entities.LiveSession", null)
+                    .WithMany()
+                    .HasForeignKey("SessionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_session_chat_messages_sessions_session_id");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.SessionRegistration", b =>
+            {
+                b.HasOne("Api.Data.Entities.LiveSession", null)
+                    .WithMany()
+                    .HasForeignKey("SessionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_session_registrations_sessions_session_id");
+
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_session_registrations_users_user_id");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.SessionReminderSent", b =>
+            {
+                b.HasOne("Api.Data.Entities.LiveSession", null)
+                    .WithMany()
+                    .HasForeignKey("SessionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_session_reminders_sent_sessions_session_id");
+
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_session_reminders_sent_users_user_id");
             });
 
         modelBuilder.Entity("Api.Data.Entities.UserBlock", b =>
@@ -2026,6 +3926,152 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Role");
 
                 b.Navigation("User");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.Video", b =>
+            {
+                b.HasOne("Api.Data.Entities.Community", null)
+                    .WithMany()
+                    .HasForeignKey("CommunityId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_videos_communities_community_id");
+
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("ReviewedById")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_videos_users_reviewed_by_id");
+
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UploaderId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_videos_users_uploader_id");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.VideoComment", b =>
+            {
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("AuthorId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_video_comments_users_author_id");
+
+                b.HasOne("Api.Data.Entities.Video", null)
+                    .WithMany()
+                    .HasForeignKey("VideoId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_video_comments_videos_video_id");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.VideoCommentLike", b =>
+            {
+                b.HasOne("Api.Data.Entities.VideoComment", null)
+                    .WithMany()
+                    .HasForeignKey("CommentId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_video_comment_likes_video_comments_comment_id");
+
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_video_comment_likes_users_user_id");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.VideoLike", b =>
+            {
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_video_likes_users_user_id");
+
+                b.HasOne("Api.Data.Entities.Video", null)
+                    .WithMany()
+                    .HasForeignKey("VideoId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_video_likes_videos_video_id");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.VideoNotInterested", b =>
+            {
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_video_not_interested_users_user_id");
+
+                b.HasOne("Api.Data.Entities.Video", null)
+                    .WithMany()
+                    .HasForeignKey("VideoId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_video_not_interested_videos_video_id");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.VideoRemoval", b =>
+            {
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("RemovedById")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_video_removals_users_removed_by_id");
+
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("RestoredById")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_video_removals_users_restored_by_id");
+
+                b.HasOne("Api.Data.Entities.Video", null)
+                    .WithMany()
+                    .HasForeignKey("VideoId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_video_removals_videos_video_id");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.VideoReview", b =>
+            {
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("ReviewerId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_video_reviews_users_reviewer_id");
+
+                b.HasOne("Api.Data.Entities.Video", null)
+                    .WithMany()
+                    .HasForeignKey("VideoId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_video_reviews_videos_video_id");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.VideoViewRecord", b =>
+            {
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_video_views_users_user_id");
+
+                b.HasOne("Api.Data.Entities.Video", null)
+                    .WithMany()
+                    .HasForeignKey("VideoId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_video_views_videos_video_id");
             });
 
         modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>

@@ -26,10 +26,10 @@ public class AuditLogTests(ApiFactory factory)
         var adminEmail = await factory.AdminEmailAsync();
         var admin = await factory.CookieClientAsync(adminEmail);
         var adminId = await t.IdOfAsync(adminEmail);
-        var email = await factory.CreateUserAsync("Mentor"); // a pending Mentor request
+        var email = await factory.CreateUserAsync("Specialist"); // a pending Specialist request
         var id = await t.IdOfAsync(email);
 
-        (await admin.PutAsJsonAsync($"/api/v1/users/{id}/roles", new[] { "Mentor", "Parent" })).EnsureSuccessStatusCode();
+        (await admin.PutAsJsonAsync($"/api/v1/users/{id}/roles", new[] { "Parent", "Specialist" })).EnsureSuccessStatusCode();
         (await admin.PutAsJsonAsync($"/api/v1/users/{id}/roles", new[] { "Parent" })).EnsureSuccessStatusCode();
 
         var entries = await EntriesForAsync(id);
@@ -42,12 +42,12 @@ public class AuditLogTests(ApiFactory factory)
             Assert.DoesNotContain("@", e.Details);
         });
         var first = JsonDocument.Parse(entries[0].Details).RootElement;
-        Assert.Equal(["Mentor", "Parent"], Strings(first, "added"));
+        Assert.Equal(["Parent", "Specialist"], Strings(first, "added"));
         Assert.Empty(Strings(first, "removed"));
         Assert.Equal(1, first.GetProperty("approvedRequests").GetInt32());
         var second = JsonDocument.Parse(entries[1].Details).RootElement;
         Assert.Empty(Strings(second, "added"));
-        Assert.Equal(["Mentor"], Strings(second, "removed"));
+        Assert.Equal(["Specialist"], Strings(second, "removed"));
     }
 
     [Fact]

@@ -22,6 +22,7 @@ public static class AdminUserEndpoints
         users.MapGet("", ListUsers);
         users.MapGet("/{id:guid}", GetUser);
         users.MapPut("/{id:guid}/roles", ReplaceRoles);
+        users.MapPut("/{id:guid}/creator", SetCreator);
         return api;
     }
 
@@ -68,12 +69,17 @@ public static class AdminUserEndpoints
         if (roles.Any(r => string.Equals(r, Role.Admin, StringComparison.OrdinalIgnoreCase)))
             return TypedResults.ValidationProblem(new Dictionary<string, string[]>
                 { ["roles"] = ["Admin is managed by the app owners through configuration, not through the app."] });
+        if (roles.Any(r => string.Equals(r, Role.Creator, StringComparison.OrdinalIgnoreCase)))
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                { ["roles"] = ["The Creator badge is granted and removed with PUT /users/{id}/creator, which needs a reason."] });
 
         if (await users.FindByIdAsync(id.ToString()) is not { } user) return TypedResults.NotFound();
 
+        // Admin (config) and Creator (its own endpoint) are left as they are.
         var adminRoleId = all[Role.Admin];
+        var creatorRoleId = all[Role.Creator];
         var wanted = roles.Select(r => all[r]).ToHashSet();
-        var current = await db.UserRoles.Where(ur => ur.UserId == id && ur.RoleId != adminRoleId).ToListAsync();
+        var current = await db.UserRoles.Where(ur => ur.UserId == id && ur.RoleId != adminRoleId && ur.RoleId != creatorRoleId).ToListAsync();
 
         db.UserRoles.RemoveRange(current.Where(ur => !wanted.Contains(ur.RoleId)));
 
@@ -108,6 +114,34 @@ public static class AdminUserEndpoints
         }
 
         await db.SaveChangesAsync();
+        return TypedResults.Ok(await UserEndpoints.BuildMe(user, users, db));
+    }
+
+    public record CreatorRequest(bool Granted, string? Reason);
+    public const int MaxCreatorReasonLength = 500;
+
+    // PUT /users/{id}/creator  body: { granted, reason }. Grants or removes the Creator badge, with a
+    // required reason that goes into the audit entry (staff-written; never shown to the member). Setting
+    // what's already there changes nothing and isn't audited.
+    private static async Task<IResult> SetCreator(
+        Guid id, CreatorRequest request, ClaimsPrincipal caller, UserManager<User> users, AppDbContext db, AuditLog audit)
+    {
+        var reason = request.Reason?.Trim();
+        if (string.IsNullOrEmpty(reason) || reason.Length > MaxCreatorReasonLength)
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                { ["reason"] = [$"Give a reason of 1 to {MaxCreatorReasonLength} characters."] });
+        if (await users.FindByIdAsync(id.ToString()) is not { } user) return TypedResults.NotFound();
+
+        var roleId = await db.Roles.Where(r => r.Name == Role.Creator).Select(r => r.Id).SingleAsync();
+        var has = await db.UserRoles.AnyAsync(ur => ur.UserId == id && ur.RoleId == roleId);
+        if (has != request.Granted)
+        {
+            var callerId = Guid.TryParse(users.GetUserId(caller), out var cid) ? cid : (Guid?)null;
+            if (request.Granted) db.UserRoles.Add(new UserRole { UserId = id, RoleId = roleId, GrantedBy = callerId, GrantedAt = DateTimeOffset.UtcNow });
+            else db.UserRoles.RemoveRange(db.UserRoles.Where(ur => ur.UserId == id && ur.RoleId == roleId));
+            audit.Record(callerId, request.Granted ? AuditActions.CreatorGranted : AuditActions.CreatorRemoved, "user", id, new { reason });
+            await db.SaveChangesAsync();
+        }
         return TypedResults.Ok(await UserEndpoints.BuildMe(user, users, db));
     }
 }

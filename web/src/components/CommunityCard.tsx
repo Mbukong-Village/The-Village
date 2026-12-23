@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import type { Community } from '../api/types'
+import type { Community } from '@village/client/api/types'
 import { ageRangeLabel, memberCountText } from '../lib/communityText'
 
 interface Props {

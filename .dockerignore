@@ -1,0 +1,13 @@
+**/node_modules
+**/bin
+**/obj
+**/dist
+web/coverage
+api/.staging
+.git
+.github
+.env
+.env.*
+!.env.example
+*.docx
+docs

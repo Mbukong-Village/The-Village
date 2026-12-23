@@ -39,6 +39,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         builder.UseSetting("ConnectionStrings:Default", _db.GetConnectionString());
         builder.UseSetting("Admin:Emails:0", AdminEmail);
+        // appsettings.Development.json plays a public test stream for every fake video: tests check signed links.
+        builder.UseSetting("Video:FakeSampleStreamUrl", "");
         builder.UseSetting("Cors:AllowedOrigins:0", WebOrigin);
         // Every test request comes from the same (unknown) IP, so lift the limits; RateLimitTests lowers them again.
         builder.UseSetting("RateLimits:LoginPerMinute", "100000");
@@ -48,9 +50,14 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("RateLimits:PostsPerHour", "100000");
         builder.UseSetting("RateLimits:CommentsPerHour", "100000");
         builder.UseSetting("RateLimits:LikesPerHour", "100000");
+        builder.UseSetting("RateLimits:VideoUploadsPerDay", "100000");
+        builder.UseSetting("RateLimits:PinSetsPerHour", "100000");
+        // Tests send the video "processing finished" callbacks themselves.
         // Tests run the cohort job themselves.
         builder.UseSetting("Cohorts:ScheduleEnabled", "false");
         builder.UseSetting("Posting:PurgeScheduleEnabled", "false");
+        builder.UseSetting("Video:QueueAlertEnabled", "false");
+        builder.UseSetting("Video:CleanupScheduleEnabled", "false");
         // Most tests publish at once; ReviewTests turn review back on.
         builder.UseSetting("Posting:ReviewAllPosts", "false");
         // Most tests cover the strict path (verify, then log in); OpenSignupTests turns verification off.

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 
-import type { ContentAction } from '../lib/postText'
+import type { ContentAction } from '@village/client/lib/postText'
 
 export type { ContentAction }
 

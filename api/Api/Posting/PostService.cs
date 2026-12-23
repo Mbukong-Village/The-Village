@@ -22,7 +22,7 @@ public record PostView(
 
 public record CommentView(
     Guid Id, Guid PostId, PublicProfile Author, string Body, DateTimeOffset CreatedAt, DateTimeOffset? EditedAt,
-    bool IsMine, bool IsPending);
+    bool IsMine, bool IsPending, int LikeCount = 0, bool IsLiked = false);
 
 public record ItemsPage<T>(IReadOnlyList<T> Items, string? NextCursor);
 
@@ -232,8 +232,7 @@ public class PostService(
 
         var comment = new PostComment { Id = Guid.NewGuid(), PostId = postId, AuthorId = userId, Body = text!, Status = status, CreatedAt = Now() };
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var recent = db.PostComments.Where(c => c.AuthorId == userId).Select(c => c.CreatedAt);
-        if (await HourlyLimitAsync("comments", userId, recent, limits.Value.CommentsPerHour, ct) is { } limited) return limited;
+        if (await HourlyLimitAsync("comments", userId, RecentComments(userId), limits.Value.CommentsPerHour, ct) is { } limited) return limited;
         db.PostComments.Add(comment);
         await db.SaveChangesAsync(ct);
         // One UPDATE adding 1, so two comments at once both count.
@@ -405,7 +404,7 @@ public class PostService(
     }
 
     // The same for comments: NotAMember passes through from the post; anything else is CommentNotFound.
-    private async Task<(PostComment? Comment, Post? Post, Refusal? Error)> ReadableCommentAsync(
+    internal async Task<(PostComment? Comment, Post? Post, Refusal? Error)> ReadableCommentAsync(
         Reader reader, Guid commentId, CancellationToken ct)
     {
         var notFound = new Refusal(PostingError.CommentNotFound);
@@ -433,13 +432,13 @@ public class PostService(
     }
 
     // Cleans the text and screens it: the text and status to save, or why not.
-    private record Prepared(
+    internal record Prepared(
         string? Text, ContentStatus Status, PostingError? Error, IReadOnlyList<PersonalDetail>? Details = null, bool Flagged = false)
     {
         public PostingResult<T> Refusal<T>() => new(default, Error, Details);
     }
 
-    private async Task<Prepared> PrepareAsync(PostInput input, int max, ContentStatus? current, bool reviewAll, CancellationToken ct)
+    internal async Task<Prepared> PrepareAsync(PostInput input, int max, ContentStatus? current, bool reviewAll, CancellationToken ct)
     {
         var cleaned = PostingRules.Clean(input.Body, max);
         if (cleaned.Error is { } e) return new Prepared(null, default, e);
@@ -456,7 +455,7 @@ public class PostService(
     // Posts and comments per hour, counted from what was saved (deleted and pending ones included), so
     // a refused attempt doesn't use one up and the limit holds across servers and restarts. Runs inside
     // the caller's transaction with a per-user lock, so two requests at once can't both squeeze in.
-    private async Task<Refusal?> HourlyLimitAsync(
+    internal async Task<Refusal?> HourlyLimitAsync(
         string kind, Guid userId, IQueryable<DateTimeOffset> createdTimes, int perHour, CancellationToken ct)
     {
         var lockKey = $"{kind}:{userId}";
@@ -468,6 +467,11 @@ public class PostService(
         var retry = times[0].AddHours(1) - time.GetUtcNow();
         return new Refusal(PostingError.RateLimited, RetryAfter: retry > TimeSpan.Zero ? retry : TimeSpan.FromSeconds(1));
     }
+
+    // The comment limit is shared by posts and videos (SPEC.md Sprint 5, "Comments and likes"): both count.
+    internal IQueryable<DateTimeOffset> RecentComments(Guid userId) =>
+        db.PostComments.Where(c => c.AuthorId == userId).Select(c => c.CreatedAt)
+            .Concat(db.VideoComments.Where(c => c.AuthorId == userId).Select(c => c.CreatedAt));
 
     private Task AdjustCommentCountAsync(Guid postId, int by, CancellationToken ct) =>
         db.Posts.Where(p => p.Id == postId)
@@ -493,13 +497,16 @@ public class PostService(
     private async Task<List<CommentView>> CommentViewsAsync(Reader reader, IReadOnlyList<PostComment> comments, CancellationToken ct)
     {
         var authors = await PublicProfile.ForUsersAsync(db, comments.Select(c => c.AuthorId), ct);
+        var ids = comments.Select(c => c.Id).ToList();
+        var liked = (await db.CommentLikes.Where(l => l.UserId == reader.UserId && ids.Contains(l.CommentId))
+            .Select(l => l.CommentId).ToListAsync(ct)).ToHashSet();
         return comments.Select(c => new CommentView(
             c.Id, c.PostId, authors[c.AuthorId], c.Body, c.CreatedAt, c.EditedAt, c.AuthorId == reader.UserId,
-            c.Status == ContentStatus.Pending)).ToList();
+            c.Status == ContentStatus.Pending, c.LikeCount, liked.Contains(c.Id))).ToList();
     }
 
     // Postgres keeps microseconds; rounding here keeps cursors and values read back identical.
-    private DateTimeOffset Now()
+    internal DateTimeOffset Now()
     {
         var now = time.GetUtcNow();
         return now.AddTicks(-(now.Ticks % 10));

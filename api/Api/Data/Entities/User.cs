@@ -13,6 +13,9 @@ public class User : IdentityUser<Guid>
     public DateTimeOffset? LastLoginAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
+    // ISO 3166-1 country code ("GB"), for the assistant's local emergency contacts (Sprint 11). Never sent
+    // to the AI service or Content Safety.
+    public string? Country { get; set; }
 
     public Profile? Profile { get; set; }
     public ICollection<UserRole> UserRoles { get; set; } = [];

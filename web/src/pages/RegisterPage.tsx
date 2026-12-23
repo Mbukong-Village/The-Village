@@ -2,14 +2,14 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { authApi } from '../api/authApi'
 import { useAuth } from '../auth/AuthContext'
-import { signUpRoles, type SignUpRole } from '../api/types'
+import { signUpRoles, type SignUpRole } from '@village/client/api/types'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { PasswordChecklist } from '../components/PasswordChecklist'
 import { TextField } from '../components/TextField'
-import { fieldErrorsFrom, friendlyError } from '../lib/errors'
+import { fieldErrorsFrom, friendlyError } from '@village/client/lib/errors'
 import { useForm } from '../lib/useForm'
-import { confirmError, dateOfBirthError, emailError, newPasswordError, today } from '../lib/validators'
+import { confirmError, dateOfBirthError, emailError, newPasswordError, today } from '@village/client/lib/validators'
 
 const roleText: Record<SignUpRole, string> = {
   Parent: 'Raising children and looking for support.',

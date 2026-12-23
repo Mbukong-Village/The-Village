@@ -1,0 +1,10 @@
+# gitleaks settings: the default rules, plus the one known non-secret.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Known non-secrets"
+# The local development database password, used only by docker-compose on a developer's machine.
+# A made-up ntfy token in AlertNotifierTests, and Azure's built-in role definition ids (public, the same in
+# every tenant: AcrPull and Key Vault Secrets User) in deploy/azure/main.bicep.
+regexes = ['''village_dev''', '''tk_test_0123456789abcdef''', '''7f951dda-4ed3-4680-a7ca-43fe172d538d''', '''4633458b-17de-408a-b874-0445c86b69e6''']

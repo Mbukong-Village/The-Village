@@ -1,4 +1,4 @@
-import type { GroupMove } from '../api/types'
+import type { GroupMove } from '@village/client/api/types'
 
 // Wording for the Family Dashboard.
 

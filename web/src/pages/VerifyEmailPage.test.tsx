@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { authApi } from '../api/authApi'
-import { ApiError } from '../api/types'
+import { ApiError } from '@village/client/api/types'
 import { renderApp } from '../test/renderApp'
 
 afterEach(() => vi.restoreAllMocks())

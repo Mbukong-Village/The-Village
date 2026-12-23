@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { Me } from '../api/types'
+import type { Me } from '@village/client/api/types'
 
 export interface AuthState {
   /** undefined while the first getMe() is in flight. */

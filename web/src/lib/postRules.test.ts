@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { COMMENT_MAX, POST_MAX, cleanText, screen, textLength, textProblem } from './postRules'
+import { COMMENT_MAX, POST_MAX, cleanText, screen, textLength, textProblem } from '@village/client/lib/postRules'
 
 // The same cases as the API's PostingRulesTests and ContentScreeningTests, so the composer and the
 // stub agree with the server.

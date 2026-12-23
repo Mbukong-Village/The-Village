@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react'
 import type { UserEvent } from '@testing-library/user-event'
-import { stubAuthApi } from '../api/stubAuthApi'
-import { stubFamilyApi } from '../api/stubFamilyApi'
+import { stubAuthApi } from '@village/client/api/stubAuthApi'
+import { stubFamilyApi } from '@village/client/api/stubFamilyApi'
 import { DEMO } from './renderApp'
 
 /** Signs the demo Parent in (before renderApp, so the app starts signed in). */

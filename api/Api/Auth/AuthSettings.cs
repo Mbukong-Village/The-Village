@@ -16,6 +16,9 @@ public class AuthSettings
     public int AccessTokenMinutes { get; set; } = 15;
     public int RefreshTokenDays { get; set; } = 14;
     public int CookieDays { get; set; } = 14;
+    // Parents and Specialists (without Admin or Moderator): signed in for this long from the password
+    // sign-in, on the web and on phones. See SessionLifetime.
+    public int LongSessionDays { get; set; } = 21;
     public int MaxFailedAttempts { get; set; } = 5;
     public int LockoutMinutes { get; set; } = 15;
 
@@ -32,6 +35,7 @@ public class RateLimitSettings
     public const string ForgotPassword = "forgot-password";
     public const string Membership = "membership";
     public const string Likes = "likes";
+    public const string PinSet = "pin-set";
 
     public int LoginPerMinute { get; set; } = 10;
     public int RegisterPerHour { get; set; } = 5;
@@ -43,4 +47,8 @@ public class RateLimitSettings
     public int PostsPerHour { get; set; } = 5;
     public int CommentsPerHour { get; set; } = 30;
     public int LikesPerHour { get; set; } = 120;
+    // Video uploads started per creator per day, counted from the videos table (VideoService).
+    public int VideoUploadsPerDay { get; set; } = 5;
+    // Kids Zone PIN sets per signed-in user per hour: each one checks the account password.
+    public int PinSetsPerHour { get; set; } = 10;
 }

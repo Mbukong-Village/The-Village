@@ -52,6 +52,16 @@ public class PostComment
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? EditedAt { get; set; }
     public DateTimeOffset? DeletedAt { get; set; }
+    // Kept by EngagementService in the same statement that adds or removes a like.
+    public int LikeCount { get; set; }
+}
+
+// One row per person and comment (primary key), as for posts.
+public class CommentLike
+{
+    public Guid CommentId { get; set; }
+    public Guid UserId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
 }
 
 // One row per person and post (primary key), so liking twice can't add a second row.
@@ -86,12 +96,12 @@ public class UserBlock
     public DateTimeOffset CreatedAt { get; set; }
 }
 
-public enum ReportTarget { Post, Comment }
+public enum ReportTarget { Post, Comment, Video, Session, SessionParticipant, SessionChatMessage }
 
 public enum ReportStatus { Open, Actioned, Dismissed }
 
-// A report on a post or comment. Sprint 4 only needs "is there an open report?" (the purge keeps
-// reported content); the reporting screens and moderator console come later.
+// A report on a post, comment or video. One per person per item. Moderators act on it (Actioned, e.g. the
+// video was removed) or dismiss it; ResolvedAt and ResolvedById say who and when.
 public class ContentReport
 {
     public Guid Id { get; set; }
@@ -100,6 +110,11 @@ public class ContentReport
     // Null once the reporter deletes their account: the report stays.
     public Guid? ReporterId { get; set; }
     public string Reason { get; set; } = "";
+    public const int MaxNoteLength = 500;
+    // The reporter's optional note. Never logged.
+    public string? Note { get; set; }
     public ReportStatus Status { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? ResolvedAt { get; set; }
+    public Guid? ResolvedById { get; set; }
 }

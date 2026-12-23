@@ -58,6 +58,11 @@ public static class UserEndpoints
             .Where(r => r.UserId == user.Id && r.Status == RoleRequestStatus.Pending)
             .Select(r => r.Role.Name!)
             .ToListAsync();
+        // A Mentor application being considered counts as a pending Mentor role.
+        if (await db.MentorApplications.AnyAsync(a => a.UserId == user.Id
+                && (a.Status == MentorApplicationStatus.Submitted || a.Status == MentorApplicationStatus.InReview))
+            && !pending.Contains(Role.Mentor))
+            pending.Add(Role.Mentor);
 
         return new MeResponse(
             user.Id, user.Email!, user.Status.ToString().ToLowerInvariant(), user.EmailConfirmed,

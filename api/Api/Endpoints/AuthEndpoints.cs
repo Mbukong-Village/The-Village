@@ -70,9 +70,11 @@ public static class AuthEndpoints
         db.Profiles.Add(new Profile { UserId = user.Id, DateOfBirth = req.DateOfBirth, CreatedAt = now, UpdatedAt = now });
 
         var role = await db.Roles.SingleAsync(r => r.Name == roleName);
+        // Parent is granted at once. Specialist waits for an Admin in role_requests. Mentor gets nothing yet:
+        // the person applies (Mentor applications, SPEC.md Sprint 7), which replaced role_requests for Mentors.
         if (roleName == Role.Parent)
             db.UserRoles.Add(new UserRole { UserId = user.Id, RoleId = role.Id, GrantedAt = now });
-        else
+        else if (roleName != Role.Mentor)
             db.RoleRequests.Add(new RoleRequest { UserId = user.Id, RoleId = role.Id, CreatedAt = now });
 
         await db.SaveChangesAsync();
@@ -135,19 +137,30 @@ public static class AuthEndpoints
     // POST /auth/refresh: swap a refresh token for new tokens (mobile).
     private static async Task<IResult> Refresh(
         RefreshRequest req, SignInManager<User> signIn, UserManager<User> users,
-        IOptionsMonitor<BearerTokenOptions> bearerOptions)
+        IOptionsMonitor<BearerTokenOptions> bearerOptions, IOptions<AuthSettings> auth, TimeProvider clock)
     {
         var protector = bearerOptions.Get(IdentityConstants.BearerScheme).RefreshTokenProtector;
         var ticket = protector.Unprotect(req.RefreshToken);
 
-        if (ticket?.Properties.ExpiresUtc is not { } expires || DateTimeOffset.UtcNow >= expires ||
+        if (ticket?.Properties.ExpiresUtc is not { } expires ||
             await signIn.ValidateSecurityStampAsync(ticket.Principal) is not { } user ||
             await users.IsLockedOutAsync(user))
         {
             return TypedResults.Challenge();
         }
 
+        // Roles are read now, so a Parent made Moderator drops to the short rule at the next refresh.
         var principal = await signIn.CreateUserPrincipalAsync(user);
+        var signedInAt = SessionLifetime.SignedInAt(ticket.Principal);
+        if (!SessionLifetime.RefreshAllowed(clock.GetUtcNow(), expires, signedInAt, SessionLifetime.IsLong(principal), auth.Value))
+            return TypedResults.Challenge();
+
+        // Keep the password sign-in time, so refreshing never extends a long session.
+        if (signedInAt is { } at && principal.Identity is System.Security.Claims.ClaimsIdentity identity)
+        {
+            identity.RemoveClaim(identity.FindFirst(SessionLifetime.SignedInClaim));
+            identity.AddClaim(SessionLifetime.SignedInClaimFor(at));
+        }
         return TypedResults.SignIn(principal, authenticationScheme: IdentityConstants.BearerScheme);
     }
 

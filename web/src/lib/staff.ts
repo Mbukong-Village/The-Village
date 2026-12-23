@@ -1,4 +1,4 @@
-import type { Me } from '../api/types'
+import type { Me } from '@village/client/api/types'
 
 // The team's roles, as the API's ModeratorOnly and AdminOnly policies.
 export const canReview = (user: Me) => user.roles.includes('Moderator') || user.roles.includes('Admin')

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { familyApi } from '../api/familyApi'
-import { ApiError, type Child } from '../api/types'
+import { ApiError, type Child } from '@village/client/api/types'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -9,8 +9,8 @@ import { SelectField } from '../components/SelectField'
 import { Skeleton } from '../components/Skeleton'
 import { Switch } from '../components/Switch'
 import { TextField } from '../components/TextField'
-import { MONTH_NAMES, NICKNAME_MAX, birthDateError, nicknameError, yearOptions } from '../lib/childRules'
-import { fieldErrorsFrom, friendlyError } from '../lib/errors'
+import { MONTH_NAMES, NICKNAME_MAX, birthDateError, nicknameError, yearOptions } from '@village/client/lib/childRules'
+import { fieldErrorsFrom, friendlyError } from '@village/client/lib/errors'
 import { useForm } from '../lib/useForm'
 import { useLoad } from '../lib/useLoad'
 
@@ -26,7 +26,7 @@ export function ChildProfilePage() {
       <div className="stack">
         <h1>Profile not found</h1>
         <p>{friendlyError(loadError)}</p>
-        <Link to="/home">Back to your family</Link>
+        <Link to="/dashboard">Back to your family</Link>
       </div>
     )
   if (loadError)
@@ -35,7 +35,7 @@ export function ChildProfilePage() {
         <h1>Edit child</h1>
         <Alert kind="error">{friendlyError(loadError)}</Alert>
         <Button type="button" variant="secondary" onClick={retry}>Try again</Button>
-        <Link to="/home">Back to your family</Link>
+        <Link to="/dashboard">Back to your family</Link>
       </div>
     )
   if (!child) return <Skeleton label="Loading the profile…" lines={6} />
@@ -82,7 +82,7 @@ function ChildForm({ child }: { child?: Child }) {
     const req = { nickname: v.nickname.trim(), birthYear: Number(v.birthYear), birthMonth: Number(v.birthMonth) }
     try {
       const saved = child ? await familyApi.updateChild(child.id, req) : await familyApi.addChild(req)
-      navigate('/home', { state: { notice: child ? `Saved ${saved.nickname}'s profile.` : `Added ${saved.nickname} to your family.` } })
+      navigate('/dashboard', { state: { notice: child ? `Saved ${saved.nickname}'s profile.` : `Added ${saved.nickname} to your family.` } })
     } catch (err) {
       const fields = fieldErrorsFrom(err, ['nickname', 'birthMonth', 'birthYear'])
       form.setServerErrors({ nickname: fields.nickname, birthMonth: fields.birthMonth ?? fields.birthYear })
@@ -97,7 +97,7 @@ function ChildForm({ child }: { child?: Child }) {
     setRemoveError(undefined)
     try {
       await familyApi.removeChild(child.id)
-      navigate('/home', { state: { notice: `Removed ${child.nickname}'s profile.` } })
+      navigate('/dashboard', { state: { notice: `Removed ${child.nickname}'s profile.` } })
     } catch (err) {
       setRemoveError(friendlyError(err))
       setRemoving(false)
@@ -130,7 +130,7 @@ function ChildForm({ child }: { child?: Child }) {
         </fieldset>
 
         <Button busy={busy} busyText="Saving…">{child ? 'Save changes' : 'Add child'}</Button>
-        <Link to="/home" className="btn btn-secondary">Cancel</Link>
+        <Link to="/dashboard" className="btn btn-secondary">Cancel</Link>
       </form>
 
       {child && (

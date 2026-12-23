@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { stubAuthApi } from './stubAuthApi'
-import { stubCommunityApi } from './stubCommunityApi'
+import { stubAuthApi } from '@village/client/api/stubAuthApi'
+import { stubCommunityApi } from '@village/client/api/stubCommunityApi'
 import {
   STUB_BUSY_POST_ID, STUB_HOUSE_RULES, STUB_LOCKED_POST_ID, STUB_SLEEP_ID, stubPostApi as api, stubReports,
-} from './stubPostApi'
-import { ApiError } from './types'
+} from '@village/client/api/stubPostApi'
+import { ApiError } from '@village/client/api/types'
 
 // The stub must follow the same rules as the real API (api/Api/Posting, PostEndpoints), or page tests
 // would pass against wrong behaviour.
