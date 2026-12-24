@@ -55,6 +55,7 @@ export function postError(err: unknown): string {
       case 'BodyTooLong': return "That's too long. Shorten it and try again."
       case 'PostRejected': return "This post wasn't approved by the moderators."
       case 'CannotBlockTeam': return "Community Team posts can't be blocked. Report it if something is wrong."
+      case 'CannotBlockFormerMember': return "Former members can't be blocked. Report it if something is wrong."
       case 'NotModerator': return 'Only Moderators and Admins can do this.'
       case 'CannotReviewOwn': return "You can't review your own post or comment. Another moderator will."
       case 'NotAwaitingReview': return 'Someone has already reviewed this.'

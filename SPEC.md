@@ -342,7 +342,7 @@ The rules are pure functions in `api/Api/Posting/PostingRules.cs` (unit-tested),
 | 37 | **Accept the house rules:** As a member, I want to know the rules before I post. | The first post, comment or like opens the house rules with **I agree** or **Not now**; agreeing saves and sends. If the rules change meanwhile, the new ones are shown. | Web only |
 | 38 | **Report a post or comment:** As a member, I want to flag something harmful. | A reason (required) and an optional note; "Thank you for telling us". | Web only |
 | 39 | **Block someone:** As a member, I want to stop seeing a person. | A confirmation ("You won't see each other's posts or comments anywhere"), then their posts and comments disappear. | Web only; "My blocks" not built |
-| 40 | **Delete my account / export my data:** As a user, I want my posts handled properly. | See "Account deletion and data export". | Being built for videos, views and creator profiles (December 2026); posts wait for Sprint 2B/3B |
+| 40 | **Delete my account / export my data:** As a user, I want my posts handled properly. | See "Account deletion and data export". | Built (December 2026): export, and deletion with published posts kept as "Former member" |
 | 41 | **Review before publishing:** As a Moderator, I want to check every post before others see it. | See "Review before publishing". | API built; screen not built |
 | 42 | **Audit:** As an app owner, I want a record of every Admin and Moderator action. | Role changes, manual reconcile runs, and post approvals and rejections are recorded with who, what, to what and when, without personal details. | API built; no screen |
 
@@ -405,34 +405,20 @@ Member endpoints need the `CommunityMember` policy. A post or comment the caller
 - **content_reports:** `id`, `target_type` (`Post` / `Comment`), `target_id`, `reporter_id` (null once the reporter's account is deleted), `reason`, `status` (`Open` / `Actioned` / `Dismissed`), `created_at`; an index on open reports. `note` and a saved copy of the text are still to add.
 - **audit_log:** `id`, `actor_id` (set to null if the account is deleted, so entries outlive it), `action` (`user.roles.changed`, `cohorts.reconcile.run`, `post.approved`, `post.rejected`), `target_type`, `target_id`, `details` (jsonb: ids, role names and counts only), `created_at`; indexes on `created_at`, (`target_type`, `target_id`) and `actor_id`. Entries are saved in the same transaction as the action, except the manual reconcile run, whose entry is written after the run.
 
-## Account deletion and data export (partly decided, December 2026)
+## Account deletion and data export (built, December 2026)
 
-**Decided (December 2026): a minimal framework now.** This replaces "wait for the Sprint 2B/3B spec" for the framework and three kinds of data. The rest still waits for that spec.
+**Decided (December 2026): deletion happens at once, and published posts and comments stay as "Former member"** (Q16 below). Both live in `Api/Accounts/`: `AccountExportService` and `AccountDeletionService` (these replaced the planned `IPersonalDataProvider`).
 
-- **`IPersonalDataProvider`:** one per kind of data, each with a key, an **export** (that person's own data, as plain JSON) and a **delete** (removes it, or detaches it where other people's data depends on it). `PersonalDataService` runs every registered provider.
-- **`GET /users/me/export`:** `{ exportedAt, data: { <key>: … } }`, one entry per provider. Only the person's own data: never other people's text, names, or who viewed or liked their things. `no-store`; once an hour per person (`429` with `Retry-After`) (assumed, Sprint 5 Q17).
-- **`DELETE /users/me { password }`:**
-  - Every provider deletes its data, then the account is deleted and the person is signed out.
-  - A wrong password: `400 PasswordIncorrect`.
-  - Audited as `user.deleted`, with the user id only.
-  - Data without a provider yet keeps today's database behaviour (rows owned by the user are deleted with them).
-- **Providers in this pass:**
-  - `account`: your own account and profile details.
-  - `videos`: your videos, with their review results.
-    - Deleting removes the rows and **the video service's copies** (thumbnails and captions included). If the service is down, each copy's id goes into `pending_provider_deletions` (provider video id and when asked: no file path, no person), and the daily video cleanup retries until it's gone.
-    - Videos with open reports are deleted too; the reports are kept, without the video (assumed, Sprint 5 Q16).
-  - `videoViews`: the videos you've watched and when. Deleting removes them and lowers each video's view count by one.
-  - `creatorProfile`: your bio. Deleting removes it.
-- **Still waiting for the 2B/3B spec:** posts, comments and likes (the proposal below), families and children, communities joined, sessions, mentor applications and ratings, video comments and likes, notifications.
-
-The earlier proposal for posts stands:
-- **Deleting an account:**
-  - removes the person's likes, house-rules acceptances and blocks, both ways;
-  - hard-deletes their comments, and their posts with every comment on them;
-  - keeps reports they made, with no reporter.
-
-  Q16 asks whether to keep posts as "Former member" instead.
-- **Data export:** everything they wrote or did, as JSON (their posts, comments, likes, acceptances, reports made and blocks), and never other people's text or who liked their posts.
+- **`GET /users/me/export`:** `{ exportedAt, data: { … } }` with the person's own data only: account, profile, roles and country; children (nickname, birth month and year); communities joined; house-rules acceptances; posts and comments (with their own rejection reasons); video comments; pictures (short-lived links); videos with review results (decision, reason, kid-safe, date: never the reviewer's note or id); ids of what they liked; videos watched; reports they made (with their own note); people they blocked (by user id only); creator bio; sessions hosted and joined; Mentor applications (statement and status history, no references or reviewer notes); notifications. Never other people's text or names, or who viewed or liked their things. `Cache-Control: no-store`, saved as `the-village-my-data.json`; once an hour per person (`429`) (assumed, Sprint 5 Q17).
+- **`DELETE /users/me { password }`:** checks the password (a wrong one is `400 PasswordIncorrect`, counted toward the usual lockout, `429 LockedOut`); refuses the system accounts (`403`) and anyone on the `Admin:Emails` list (`409 AdminListed`, since the Admin role would come back). Then, in this order:
+  - removes every stored picture of theirs, and the pictures on posts and comments that are going (below). If the picture store is down nothing is deleted: `503 StorageUnavailable`, try again;
+  - leaves every session they registered for, so waitlisted people move up;
+  - in one transaction: lowers the like and view counts they added; deletes their comments and posts that aren't published (pending, rejected, deleted, or picture-only), with every comment on those posts; hands their published posts, comments and video comments to the **Former member** account (`FormerMember`, `f0e00000-0000-4000-8000-000000000001`, no password, locked) without pictures; cancels sessions they host that haven't ended, with a notice to everyone registered or waitlisted, and hands the rest to Former member; queues their videos' copies in `pending_provider_deletions`; writes the audit entry `user.deleted` (counts only); deletes the account, and with it (cascades) the profile, family and children, memberships, likes, views, blocks both ways, acceptances, notifications, Mentor applications, videos and sign-in tokens. Reports they made on posts and comments stay, without the reporter;
+  - asks the video service to delete the copies; any that fail stay queued and the daily video cleanup retries them;
+  - signs them out (`204`). Cookies elsewhere end within a minute (the security-stamp check), bearer tokens at once.
+- **Former member:** shown as "Former member" wherever a name appears; can be reported but not blocked (`403 CannotBlockFormerMember`); can't reset a password.
+- **Web:** Settings → "Your data": "Download my data" and "Delete my account" (says what goes and what stays, asks for the password); afterwards the landing page says "Your account has been deleted."
+- **Not built:** a waiting period to change your mind, a confirmation email, and Admins deleting someone else's account.
 
 ## Pictures in posts and comments (decided December 2026; being built)
 
@@ -484,9 +470,9 @@ Registration never asks for an invite code (decided: invite codes were dropped).
 11. **Share for non-members:** currently "Join this community to view this post", naming the community. That confirms a post exists there. Acceptable, or show a plain "not found"?
 12. ~~Notifications~~ Decided: a minimal comment bell (see "Planned").
 13. ~~Counts~~ Built: stored on the row and updated atomically.
-14. **Sprint 3B:** reporting, screening and blocking basics are built as above. The moderation console and IPersonalDataProvider wait for your Sprint 2B/3B spec.
+14. **Sprint 3B:** reporting, screening and blocking basics are built as above. The moderation console waits for your Sprint 2B/3B spec; account deletion and export are built ("Account deletion and data export").
 15. **Auto-hide:** hide a post or comment automatically after 3 reports from different people, until a Moderator decides?
-16. **Account deletion:** delete the person's posts (with everyone's comments on them), or keep them as "Former member"?
+16. **Account deletion:** delete the person's posts (with everyone's comments on them), or keep them as "Former member"? **Answered (December 2026): keep published posts and comments as "Former member"; the rest is deleted.**
 17. **Moderators reading:** must Moderators be members to read a community's posts outside the review queue? Assumed: they see posts only through the queue (and later, reports).
 18. **Monthly privacy:** in a Monthly community a display name appears next to a child's age group. Acceptable, or show initials there?
 19. **Flagged comments:** screening still holds flagged comments, but you decided comments never wait and nothing can approve them. Publish them at once (a) marked for Moderators to look at later, or (b) unmarked? **Overtaken (December 2026):** comments with pictures needed a review queue, so flagged comments now wait in it too (`/moderation/comments`). Say if you'd rather publish flagged comments at once.
@@ -948,8 +934,8 @@ Errors: `400` CursorInvalid; `403` (not a Parent). It reads `videos`, `community
 | GET | `/videos/mine?cursor=` | Your videos, newest first, 20 per page (also `/me/videos`, with review results) |
 | GET | `/creators/{id}?cursor=` | A creator's profile and their published videos in my communities |
 | PUT | `/me/creator-profile` | Write my creator bio `{ bio, confirmed? }`, screened |
-| GET | `/users/me/export` | My data as JSON (see "Account deletion and data export") |
-| DELETE | `/users/me` | Delete my account `{ password }` |
+| GET | `/users/me/export` | My data as JSON, once an hour (see "Account deletion and data export") |
+| DELETE | `/users/me` | Delete my account `{ password }`; published posts and comments stay as "Former member" |
 | DELETE | `/videos/{id}` | Delete your own: hidden at once, then removed from Cloudflare |
 | POST | `/webhooks/video` | Cloudflare's callback (signature, no sign-in) |
 | GET · POST | `/moderation/videos…` | See "Moderation and publishing" above |
@@ -1820,7 +1806,7 @@ Checks in code, in this order. The first that applies decides the reply.
 
 ### Personal data: export and deletion (decided)
 
-- **This sprint builds the framework** described in Sprint 5, "Account deletion and data export": `IPersonalDataProvider`, `PersonalDataService`, `GET /users/me/export` and `DELETE /users/me { password }`, with the rules there (own data only, `no-store`, once an hour, a wrong password is `400 PasswordIncorrect`, audited as `user.deleted`).
+- **This sprint builds the framework** described in Sprint 5, "Account deletion and data export": `AccountExportService`, `AccountDeletionService`, `GET /users/me/export` and `DELETE /users/me { password }`, with the rules there (own data only, `no-store`, once an hour, a wrong password is `400 PasswordIncorrect`, audited as `user.deleted`).
 - **Providers built now:** `account` (account and profile details) and `assistant`:
   - **export:** every conversation with its messages (question and answer text, outcome, sources as titles and links, feedback), the country setting, and the reports the person made (reason, when, status, and the copied question and answer);
   - **delete:** conversations, messages, feedback and reports made.

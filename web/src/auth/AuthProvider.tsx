@@ -10,6 +10,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<Me | null | undefined>(undefined)
   const [loadError, setLoadError] = useState<unknown>()
   const [attempt, setAttempt] = useState(0)
+  const [accountDeleted, setAccountDeleted] = useState(false)
 
   useEffect(() => {
     authApi.getMe().then(setUser, setLoadError)
@@ -18,15 +19,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthState>(() => ({
     user,
     setUser,
+    accountDeleted,
+    accountWasDeleted() {
+      setAccountDeleted(true)
+      setUser(null)
+    },
     async login(email, password) {
       await authApi.login(email, password)
+      setAccountDeleted(false)
       setUser(await authApi.getMe())
     },
     async logout() {
       await authApi.logout()
       setUser(null)
     },
-  }), [user])
+  }), [user, accountDeleted])
 
   if (loadError !== undefined)
     return (

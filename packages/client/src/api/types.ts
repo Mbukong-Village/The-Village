@@ -211,6 +211,7 @@ export interface Post {
   isRejected: boolean // a moderator turned it down ("Not approved"): only its author sees it
   rejectionReason: string | null // only ever sent to the author
   isTeam: boolean // written by the Community Team (an Admin): shown with a badge, can't be blocked
+  isFormerMember: boolean // written by someone who has since deleted their account: shown as "Former member", can't be blocked
   images: PostImage[] // in order; a post with pictures waits for a moderator
 }
 
@@ -295,6 +296,7 @@ export interface Comment {
   isRejected: boolean // only its author sees it
   rejectionReason: string | null
   images: PostImage[]
+  isFormerMember: boolean // written by someone who has since deleted their account: can't be blocked
 }
 
 export interface CommentPage {
@@ -470,4 +472,10 @@ export interface VideoCommentPage {
 /** Per-account settings. */
 export interface UserSettings {
   breakReminders: boolean // "Take a break?" after 20 minutes of watching
+}
+
+/** "Download my data" (GET /users/me/export): saved as a file as it comes; the app never reads inside it. */
+export interface AccountExport {
+  exportedAt: string
+  data: Record<string, unknown>
 }

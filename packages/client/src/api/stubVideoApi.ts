@@ -6,6 +6,7 @@ import { cleanText, screen, textLength } from '../lib/postRules'
 import { VIDEO_DESCRIPTION_MAX, VIDEO_MAX_BYTES, VIDEO_TITLE_MAX, canUploadVideos, checkVideoFile } from '../lib/videoRules'
 import { stubDelay, stubStorage } from './stubStorage'
 import { stubCommunityAccess } from './stubCommunityApi'
+import { stubRegisterPersonalData } from './stubPersonalData'
 
 /*
  * In-browser stand-in for the videos API, used by the page tests. Same rules and error codes as
@@ -37,6 +38,12 @@ export const stubVideoControls: { nextSendFails?: UploadFailure; serviceDown?: b
 
 const load = (): StubVideo[] => JSON.parse(stubStorage().getItem(KEY) ?? '[]') as StubVideo[]
 const save = (videos: StubVideo[]) => stubStorage().setItem(KEY, JSON.stringify(videos))
+
+// Deleting an account removes its videos; export lists them.
+stubRegisterPersonalData('videos', {
+  export: (userId) => load().filter((v) => v.ownerId === userId).map(({ id, title, description, status, createdAt }) => ({ id, title, description, status, createdAt })),
+  remove: (userId) => save(load().filter((v) => v.ownerId !== userId)),
+})
 
 const problem = (status: number, title: string, extras: Record<string, unknown> = {}) => new ApiError(status, title, title, {}, extras)
 

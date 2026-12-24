@@ -115,6 +115,7 @@ public static class AuthSetup
             o.AddPolicy(RateLimitSettings.Membership, ctx => PerUser(ctx, limits.MembershipChangesPerMinute, TimeSpan.FromMinutes(1)));
             o.AddPolicy(RateLimitSettings.Likes, ctx => PerUser(ctx, limits.LikesPerHour, TimeSpan.FromHours(1)));
             o.AddPolicy(RateLimitSettings.PinSet, ctx => PerUser(ctx, limits.PinSetsPerHour, TimeSpan.FromHours(1)));
+            o.AddPolicy(RateLimitSettings.Export, ctx => PerUser(ctx, limits.ExportsPerHour, TimeSpan.FromHours(1)));
         });
 
         return services;

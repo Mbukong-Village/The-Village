@@ -36,6 +36,7 @@ public class RateLimitSettings
     public const string Membership = "membership";
     public const string Likes = "likes";
     public const string PinSet = "pin-set";
+    public const string Export = "export";
 
     public int LoginPerMinute { get; set; } = 10;
     public int RegisterPerHour { get; set; } = 5;
@@ -53,4 +54,6 @@ public class RateLimitSettings
     public int ImageUploadsPerHour { get; set; } = 30;
     // Kids Zone PIN sets per signed-in user per hour: each one checks the account password.
     public int PinSetsPerHour { get; set; } = 10;
+    // "Download my data" per signed-in user per hour: each one reads everything they have.
+    public int ExportsPerHour { get; set; } = 1;
 }

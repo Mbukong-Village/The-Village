@@ -7,6 +7,7 @@ import {
   nicknameError,
 } from '../lib/childRules'
 import { stubDelay, stubStorage } from './stubStorage'
+import { stubRegisterPersonalData } from './stubPersonalData'
 
 /*
  * In-browser stand-in for the family API, used by the page tests. Same rules, same error shapes,
@@ -37,6 +38,12 @@ const DELAY_MS = stubDelay(400)
 const wait = () => new Promise((r) => setTimeout(r, DELAY_MS))
 const load = (): StubDb => JSON.parse(stubStorage().getItem(KEY) ?? '{}') as StubDb
 const save = (db: StubDb) => stubStorage().setItem(KEY, JSON.stringify(db))
+
+// Deleting an account removes the family's children; export lists them.
+stubRegisterPersonalData('children', {
+  export: (userId) => (load()[userId] ?? []).map(({ nickname, birthYear, birthMonth }) => ({ nickname, birthYear, birthMonth })),
+  remove: (userId) => { const db = load(); delete db[userId]; save(db) },
+})
 
 /** The stub's children of a user (birth or due year and month), for the communities stub. */
 export function stubChildrenOf(userId: string): { birthYear: number; birthMonth: number }[] {

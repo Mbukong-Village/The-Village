@@ -25,7 +25,7 @@ public static class PostEndpoints
     public record PostResponse(
         Guid Id, Guid CommunityId, PublicProfile Author, string Body, DateTimeOffset CreatedAt, DateTimeOffset? EditedAt,
         int LikeCount, int CommentCount, bool IsLiked, bool IsMine, bool IsPending, bool IsLocked,
-        bool IsRejected, string? RejectionReason, bool IsTeam, IReadOnlyList<ImageView> Images);
+        bool IsRejected, string? RejectionReason, bool IsTeam, IReadOnlyList<ImageView> Images, bool IsFormerMember);
 
     public record FeedResponse(IReadOnlyList<PostResponse> Items, string? NextCursor);
 
@@ -248,7 +248,7 @@ public static class PostEndpoints
 
     internal static PostResponse ToResponse(PostView p) => new(
         p.Id, p.CommunityId, p.Author, p.Body, p.CreatedAt, p.EditedAt, p.LikeCount, p.CommentCount, p.IsLiked, p.IsMine,
-        p.IsPending, p.IsLocked, p.IsRejected, p.RejectionReason, p.IsTeam, p.Images ?? []);
+        p.IsPending, p.IsLocked, p.IsRejected, p.RejectionReason, p.IsTeam, p.Images ?? [], p.IsFormerMember);
 
     // One problem+json shape for every posting refusal: the title is the code (e.g. "NotAMember").
     // NotAMember adds communityId; PersonalDetailsWarning adds the kinds found ("PhoneNumber", ...).
@@ -302,6 +302,7 @@ public static class PostEndpoints
         PostingError.PostAwaitingReview => "This post is waiting for review.",
         PostingError.CannotBlockSelf => "You can't block yourself.",
         PostingError.CannotBlockTeam => "Community Team posts can't be blocked. Report it if something is wrong.",
+        PostingError.CannotBlockFormerMember => "Former members can't be blocked. Report it if something is wrong.",
         PostingError.PostRejected => "This post wasn't approved by the moderators.",
         PostingError.NotAwaitingReview => "This post isn't waiting for review any more.",
         PostingError.ChangedDuringReview => "The writer changed this post while you were reviewing it. Look at the new version.",

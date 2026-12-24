@@ -4,6 +4,7 @@ import { stubChildrenOf } from './stubFamilyApi'
 import { ApiError, type Community, type CommunityKind, type CommunityPage, type CommunityQuery, type MyStatus } from './types'
 import { AGE_RANGES, HIGHEST_MONTH_GROUP, ageLabel, ageRangeFor, monthsOld } from '../lib/childRules'
 import { stubDelay, stubStorage } from './stubStorage'
+import { stubRegisterPersonalData } from './stubPersonalData'
 
 /*
  * In-browser stand-in for the communities API, used by the page tests. Same rules and error shapes
@@ -36,6 +37,13 @@ const DELAY_MS = stubDelay(400)
 const wait = () => new Promise((r) => setTimeout(r, DELAY_MS))
 const load = (): StubDb => JSON.parse(stubStorage().getItem(KEY) ?? '{}') as StubDb
 const save = (db: StubDb) => stubStorage().setItem(KEY, JSON.stringify(db))
+
+// Deleting an account removes its memberships; export lists the communities by name.
+stubRegisterPersonalData('communities', {
+  export: (userId) => Object.entries(load()[userId] ?? {}).filter(([, row]) => row.current)
+    .map(([id]) => CATALOG.find((c) => c.id === id)?.name ?? id),
+  remove: (userId) => { const db = load(); delete db[userId]; save(db) },
+})
 
 const CREATED_AT = '2026-12-08T00:00:00+00:00'
 const ALL = AGE_RANGES.map((r) => r.key)

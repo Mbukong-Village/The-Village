@@ -2,6 +2,7 @@ import type { AuthApi } from './authApi'
 import { ApiError, type Me, type RegisterRequest, type UpdateProfileRequest } from './types'
 import { MINIMUM_AGE, ageOn, isStrongPassword } from '../lib/rules'
 import { stubDelay, stubStorage } from './stubStorage'
+import { stubPersonalDataParts } from './stubPersonalData'
 
 /*
  * In-browser stand-in for the real API. It follows the same rules and returns the same error
@@ -25,6 +26,8 @@ const KEY = 'village.stub-db'
 const DELAY_MS = stubDelay(400)
 const MAX_FAILED = 5
 const LOCKOUT_MS = 15 * 60 * 1000
+const EXPORTS_KEY = 'village.stub-exports' // user id -> last export time, for the hourly limit
+const HOUR_MS = 60 * 60 * 1000
 
 const wait = () => new Promise((r) => setTimeout(r, DELAY_MS))
 
@@ -219,5 +222,49 @@ export const stubAuthApi: AuthApi = {
     db.users[key].lockedUntil = 0
     delete db.resetTokens[token]
     save(db)
+  },
+
+  // As DELETE /users/me: Admins (on the owner's list) are refused, then the password with the sign-in
+  // lockout; every registered stub then removes or hands over its part, and the account goes.
+  async deleteAccount(password) {
+    await wait()
+    const db = load()
+    const user = db.sessionEmail ? db.users[db.sessionEmail] : undefined
+    if (!user) throw new ApiError(401, 'unauthorized')
+    if (user.me.roles.includes('Admin'))
+      throw new ApiError(409, 'AdminListed', "Admin accounts can't be deleted here. Ask the owner to take your email off the Admin list first.")
+    if (user.lockedUntil > Date.now()) throw new ApiError(429, 'LockedOut', 'Too many wrong passwords. Try again later.')
+    if (user.password !== password) {
+      if (++user.failedLogins >= MAX_FAILED) {
+        user.lockedUntil = Date.now() + LOCKOUT_MS
+        user.failedLogins = 0
+        save(db)
+        throw new ApiError(429, 'LockedOut', 'Too many wrong passwords. Try again later.')
+      }
+      save(db)
+      throw new ApiError(400, 'PasswordIncorrect', "That password isn't right.")
+    }
+    for (const [, part] of stubPersonalDataParts()) part.remove(user.me.id)
+    const after = load() // the parts saved their own stores; this one is reread so nothing is lost
+    delete after.users[user.me.email]
+    after.sessionEmail = null
+    save(after)
+  },
+
+  async exportData() {
+    await wait()
+    const me = stubSignedInUser()
+    const db = load()
+    const user = db.sessionEmail ? db.users[db.sessionEmail] : undefined
+    if (!me || !user) throw new ApiError(401, 'unauthorized')
+    const last: Record<string, number> = JSON.parse(stubStorage().getItem(EXPORTS_KEY) ?? '{}')
+    if (Date.now() - (last[me.id] ?? 0) < HOUR_MS) throw new ApiError(429, 'RateLimited', 'Too many requests.')
+    last[me.id] = Date.now()
+    stubStorage().setItem(EXPORTS_KEY, JSON.stringify(last))
+    const data: Record<string, unknown> = {
+      account: { email: me.email, status: me.status, roles: me.roles, profile: me.profile },
+    }
+    for (const [key, part] of stubPersonalDataParts()) data[key] = part.export(me.id)
+    return { exportedAt: new Date().toISOString(), data }
   },
 }

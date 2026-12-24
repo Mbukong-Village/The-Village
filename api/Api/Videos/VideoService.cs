@@ -379,7 +379,39 @@ public class VideoService(
                 removed++;
             }
         }
+        if (!unavailable)
+        {
+            var (gone, down) = await RemovePendingAsync(null, ct);
+            removed += gone;
+            unavailable = down;
+        }
         return new VideoCleanupResult(finished, failed, removed, unavailable);
+    }
+
+    // Provider copies whose video rows are already gone (a deleted account's videos): recorded in
+    // pending_provider_deletions in the same transaction, removed here (only those ids, or the oldest
+    // batch when null). A copy the provider couldn't take stays, with one more attempt, for the next run.
+    public async Task<(int Removed, bool Unavailable)> RemovePendingAsync(IReadOnlyCollection<string>? only, CancellationToken ct = default)
+    {
+        var query = db.PendingProviderDeletions.AsNoTracking();
+        if (only is not null) query = query.Where(p => only.Contains(p.ProviderVideoId));
+        var rows = await query.OrderBy(p => p.RequestedAt).Take(CleanupBatch).ToListAsync(ct);
+        var removed = 0;
+        foreach (var row in rows)
+        {
+            try { await provider.DeleteAsync(row.ProviderVideoId, ct); }
+            catch (VideoProviderUnavailableException e)
+            {
+                log.LogWarning(e, "Removing a deleted account's video from the video service failed; the daily cleanup will retry");
+                var now = time.GetUtcNow();
+                await db.PendingProviderDeletions.Where(p => p.Id == row.Id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(p => p.Attempts, p => p.Attempts + 1).SetProperty(p => p.LastTriedAt, now), ct);
+                return (removed, true);
+            }
+            await db.PendingProviderDeletions.Where(p => p.Id == row.Id).ExecuteDeleteAsync(ct);
+            removed++;
+        }
+        return (removed, false);
     }
 
     // ---- Helpers ----

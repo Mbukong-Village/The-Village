@@ -55,6 +55,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("RateLimits:VideoUploadsPerDay", "100000");
         builder.UseSetting("RateLimits:ImageUploadsPerHour", "100000");
         builder.UseSetting("RateLimits:PinSetsPerHour", "100000");
+        builder.UseSetting("RateLimits:ExportsPerHour", "100000");
         // Tests send the video "processing finished" callbacks themselves.
         // Tests run the cohort job themselves.
         builder.UseSetting("Cohorts:ScheduleEnabled", "false");

@@ -6,6 +6,7 @@ import type { ModerationApi } from './moderationApi'
 import type { VideoApi } from './videoApi'
 import { sendImage } from './uploadFile'
 import {
+  type AccountExport,
   ApiError, type Child, type ChildRequest, type Community, type CommunityPage, type CommunityQuery, type Dashboard, type FamilyGroups, type Me, type RegisterRequest,
   type RegisterResult,  type UpdateProfileRequest, type HouseRules, type Post, type PostPage, type PostRequest,
   type ReportReason, type Comment, type CommentLike, type CommentPage, type PostLike, type ReviewDecision, type ReviewQueue,
@@ -38,6 +39,8 @@ export function createApiClient(
       }
     },
     updateProfile: (req: UpdateProfileRequest) => request<Me>('PUT', '/users/me', req),
+    deleteAccount: (password: string) => request('DELETE', '/users/me', { password }),
+    exportData: () => request<AccountExport>('GET', '/users/me/export'),
     forgotPassword: (email: string) => request('POST', '/auth/forgot-password', { email }),
     resendVerification: () => request('POST', '/auth/resend-verification'),
     resetPassword: (email: string, token: string, newPassword: string) =>

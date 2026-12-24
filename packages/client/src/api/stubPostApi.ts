@@ -9,6 +9,7 @@ import {
 import { COMMENT_MAX, POST_MAX, cleanText, screen, textProblem } from '../lib/postRules'
 import { COMMENT_IMAGES_MAX, POST_IMAGES_MAX, imageFileProblem } from '../lib/imageRules'
 import { stubDelay, stubStorage } from './stubStorage'
+import { stubRegisterPersonalData } from './stubPersonalData'
 
 /*
  * In-browser stand-in for the posts API, used by the page tests. Same rules and error shapes as
@@ -111,6 +112,8 @@ export const STUB_SLEEP_ID = '7e57c0de-0000-4000-8000-000000000001'
 export const STUB_BUSY_POST_ID = 'stub-post-sleep-00'
 export const STUB_LOCKED_POST_ID = 'stub-post-sleep-04'
 const STUB_TEAM_ID = 'stub-team'
+/** As the API's FormerMember account: deleted accounts' published posts and comments are handed to it. */
+export const STUB_FORMER_MEMBER_ID = 'stub-former-member'
 
 export const STUB_HOUSE_RULES = {
   version: 2,
@@ -169,6 +172,46 @@ function load(): StubDb {
 }
 const save = (db: StubDb) => stubStorage().setItem(KEY, JSON.stringify(db))
 
+/**
+ * Deleting an account, as the API does: published posts and comments that still have text are handed to
+ * Former member (without pictures); the rest of theirs is removed, a removed post with its comments.
+ */
+export function stubHandToFormerMember(userId: string) {
+  const db = load()
+  const kept = (x: { authorId: string; pending: boolean; rejected?: boolean; deletedAt: string | null; body: string }) =>
+    !x.pending && !x.rejected && !x.deletedAt && x.body.trim() !== ''
+  const goneComments = db.comments.filter((c) => c.authorId === userId && !kept(c))
+  for (const c of goneComments) {
+    const post = db.posts.find((p) => p.id === c.postId)
+    if (post && !c.pending && !c.rejected && !c.deletedAt) post.commentCount = Math.max(0, post.commentCount - 1)
+  }
+  const gonePosts = new Set(db.posts.filter((p) => p.authorId === userId && !kept(p)).map((p) => p.id))
+  db.comments = db.comments.filter((c) => !goneComments.includes(c) && !gonePosts.has(c.postId))
+  db.posts = db.posts.filter((p) => !gonePosts.has(p.id))
+  for (const item of [...db.posts, ...db.comments]) if (item.authorId === userId) { item.authorId = STUB_FORMER_MEMBER_ID; item.imageIds = [] }
+  db.images = db.images.filter((i) => i.uploaderId !== userId)
+  // Their likes come off the counts.
+  for (const key of db.likes.filter((k) => k.startsWith(`${userId}|`))) {
+    const [, kind, id] = key.split('|')
+    const item = kind === 'post' ? db.posts.find((p) => p.id === id) : db.comments.find((c) => c.id === id)
+    if (item) item.likeCount = Math.max(0, item.likeCount - 1)
+  }
+  db.likes = db.likes.filter((k) => !k.startsWith(`${userId}|`))
+  db.blocks = db.blocks.filter(([a, b]) => a !== userId && b !== userId)
+  save(db)
+}
+
+stubRegisterPersonalData('posts', {
+  export: (userId) => {
+    const db = load()
+    return {
+      posts: db.posts.filter((p) => p.authorId === userId).map(({ id, communityId, body, createdAt }) => ({ id, communityId, body, createdAt })),
+      comments: db.comments.filter((c) => c.authorId === userId).map(({ id, postId, body, createdAt }) => ({ id, postId, body, createdAt })),
+    }
+  },
+  remove: stubHandToFormerMember,
+})
+
 const problem = (status: number, code: string, detail: string, extras: Record<string, unknown> = {}) =>
   new ApiError(status, code, detail, {}, extras)
 const postRejected = () => problem(409, 'PostRejected', "This post wasn't approved by the moderators.")
@@ -187,7 +230,7 @@ function me(): Me {
 
 const seedName = (authorId: string) => SEED_AUTHORS[Number(authorId.replace('stub-author-', ''))]
 const displayName = (authorId: string) =>
-  authorId === STUB_TEAM_ID ? 'Community Team' : (authorId.startsWith('stub-author-') ? seedName(authorId) : stubDisplayNameOf(authorId)) ?? 'Village member'
+  authorId === STUB_TEAM_ID ? 'Community Team' : authorId === STUB_FORMER_MEMBER_ID ? 'Former member' : (authorId.startsWith('stub-author-') ? seedName(authorId) : stubDisplayNameOf(authorId)) ?? 'Village member'
 
 // Blocks hide people from each other in both directions.
 const hiddenFrom = (db: StubDb, userId: string) =>
@@ -304,7 +347,7 @@ const toPost = (db: StubDb, p: StubPost, userId: string): Post => ({
   isLiked: db.likes.includes(likeKey(userId, 'post', p.id)), isMine: p.authorId === userId, isPending: p.pending,
   isLocked: p.locked, isRejected: !!p.rejected,
   rejectionReason: p.rejected && p.authorId === userId ? (p.rejectionReason ?? null) : null, isTeam: !!p.team,
-  images: imagesOf(db, p.imageIds),
+  images: imagesOf(db, p.imageIds), isFormerMember: p.authorId === STUB_FORMER_MEMBER_ID,
 })
 
 const toComment = (db: StubDb, c: StubComment, userId: string): Comment => ({
@@ -312,7 +355,7 @@ const toComment = (db: StubDb, c: StubComment, userId: string): Comment => ({
   createdAt: c.createdAt, editedAt: c.editedAt, likeCount: c.likeCount,
   isLiked: db.likes.includes(likeKey(userId, 'comment', c.id)), isMine: c.authorId === userId, isPending: c.pending,
   isRejected: !!c.rejected, rejectionReason: c.rejected && c.authorId === userId ? (c.rejectionReason ?? null) : null,
-  images: imagesOf(db, c.imageIds),
+  images: imagesOf(db, c.imageIds), isFormerMember: c.authorId === STUB_FORMER_MEMBER_ID,
 })
 
 const newest = (a: StubPost, b: StubPost) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)
@@ -336,6 +379,8 @@ function block(db: StubDb, user: Me, authorId: string) {
   if (authorId === user.id) throw problem(403, 'CannotBlockSelf', "You can't block yourself.")
   if (authorId === STUB_TEAM_ID)
     throw problem(403, 'CannotBlockTeam', "Community Team posts can't be blocked. Report it if something is wrong.")
+  if (authorId === STUB_FORMER_MEMBER_ID)
+    throw problem(403, 'CannotBlockFormerMember', "Former members can't be blocked. Report it if something is wrong.")
   if (!db.blocks.some(([a, b]) => a === user.id && b === authorId)) {
     db.blocks.push([user.id, authorId])
     save(db)

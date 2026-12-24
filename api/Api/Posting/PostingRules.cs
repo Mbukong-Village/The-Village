@@ -11,7 +11,7 @@ public enum PostingError
     AccountSuspended, EmailUnverified, HouseRulesNotAccepted, HouseRulesOutdated,
     NotAuthor, NotModerator, BodyEmpty, BodyTooLong, ContentBlocked, PersonalDetailsWarning,
     PostLocked, PostAwaitingReview, CannotBlockSelf, RateLimited,
-    PostRejected, NotAwaitingReview, ChangedDuringReview, CannotReviewOwn, ReasonTooLong, CannotBlockTeam,
+    PostRejected, NotAwaitingReview, ChangedDuringReview, CannotReviewOwn, ReasonTooLong, CannotBlockTeam, CannotBlockFormerMember,
     TooManyImages, ImagesNotDeclared, ImageNotAvailable, CannotReportOwn, ReportReasonInvalid, NoteTooLong,
 }
 

@@ -5,10 +5,11 @@ import { useAuth } from './AuthContext'
 // Signed-out users go to /login (and come back afterwards); users who haven't finished
 // their profile go to /profile-setup first (SPEC.md story 5).
 export function RequireAuth() {
-  const { user } = useAuth()
+  const { user, accountDeleted } = useAuth()
   const location = useLocation()
 
   if (user === undefined) return <Skeleton />
+  if (user === null && accountDeleted) return <Navigate to="/" replace />
   if (user === null) return <Navigate to="/login" replace state={{ from: location.pathname }} />
   if (!user.profileComplete && location.pathname !== '/profile-setup')
     return <Navigate to="/profile-setup" replace />

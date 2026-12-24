@@ -31,7 +31,7 @@ export function PostCard({ post, onAction, ref }: Props) {
         </span>
         <PostLabels post={post} />
         <ActionsMenu label={`More actions for ${post.author.displayName}'s post`}
-          items={actionsFor(post.isMine, 'post', post.author.displayName, !post.isTeam)} onSelect={(a) => onAction(a, post)} />
+          items={actionsFor(post.isMine, 'post', post.author.displayName, !post.isTeam && !post.isFormerMember)} onSelect={(a) => onAction(a, post)} />
       </header>
       {/* Plain text only: React escapes it, and white-space keeps the writer's line breaks. */}
       {post.body && <p className="post-body">{post.body}</p>}

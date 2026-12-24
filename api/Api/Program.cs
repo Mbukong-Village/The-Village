@@ -46,6 +46,8 @@ builder.Services.Configure<Api.Staging.DemoSettings>(builder.Configuration.GetSe
 builder.Services.AddScoped<Api.Staging.DemoSeeder>();
 builder.Services.AddScoped<VideoService>();
 builder.Services.AddScoped<SessionService>();
+builder.Services.AddScoped<Api.Accounts.AccountDeletionService>();
+builder.Services.AddScoped<Api.Accounts.AccountExportService>();
 builder.Services.AddScoped<KidsZonePinService>();
 builder.Services.AddScoped<PublishingService>();
 builder.Services.AddScoped<VideoEngagementService>();

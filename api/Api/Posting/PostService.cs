@@ -1,5 +1,6 @@
 using System.Buffers.Text;
 using System.Text;
+using Api.Accounts;
 using Api.Cohorts;
 using Api.Data;
 using Api.Data.Entities;
@@ -24,12 +25,14 @@ public record PostInput(string? Body, bool Confirmed = false, IReadOnlyList<Guid
 public record PostView(
     Guid Id, Guid CommunityId, PublicProfile Author, string Body, DateTimeOffset CreatedAt, DateTimeOffset? EditedAt,
     int LikeCount, int CommentCount, bool IsLiked, bool IsMine, bool IsPending, bool IsLocked,
-    bool IsRejected = false, string? RejectionReason = null, bool IsTeam = false, IReadOnlyList<ImageView>? Images = null);
+    bool IsRejected = false, string? RejectionReason = null, bool IsTeam = false, IReadOnlyList<ImageView>? Images = null,
+    bool IsFormerMember = false);
 
 public record CommentView(
     Guid Id, Guid PostId, PublicProfile Author, string Body, DateTimeOffset CreatedAt, DateTimeOffset? EditedAt,
     bool IsMine, bool IsPending, int LikeCount = 0, bool IsLiked = false,
-    bool IsRejected = false, string? RejectionReason = null, IReadOnlyList<ImageView>? Images = null);
+    bool IsRejected = false, string? RejectionReason = null, IReadOnlyList<ImageView>? Images = null,
+    bool IsFormerMember = false);
 
 public record ItemsPage<T>(IReadOnlyList<T> Items, string? NextCursor);
 
@@ -364,6 +367,7 @@ public class PostService(
         }
         if (authorId == userId) return PostingError.CannotBlockSelf;
         if (authorId == TeamAccount.Id) return PostingError.CannotBlockTeam;
+        if (authorId == FormerMember.Id) return PostingError.CannotBlockFormerMember;
         var now = Now();
         await db.Database.ExecuteSqlAsync(
             $"INSERT INTO user_blocks (blocker_id, blocked_id, created_at) VALUES ({userId}, {authorId}, {now}) ON CONFLICT DO NOTHING", ct);
@@ -562,7 +566,7 @@ public class PostService(
             p.Status == ContentStatus.Rejected,
             // Only the writer ever sees a rejected post, so the reason is only ever shown to them.
             p.Status == ContentStatus.Rejected && p.AuthorId == reader.UserId ? p.RejectionReason : null,
-            p.AuthorId == TeamAccount.Id, pictures.GetValueOrDefault(p.Id) ?? [])).ToList();
+            p.AuthorId == TeamAccount.Id, pictures.GetValueOrDefault(p.Id) ?? [], p.AuthorId == FormerMember.Id)).ToList();
     }
 
     private async Task<List<CommentView>> CommentViewsAsync(Reader reader, IReadOnlyList<PostComment> comments, CancellationToken ct)
@@ -577,7 +581,7 @@ public class PostService(
             c.Status == ContentStatus.Pending, c.LikeCount, liked.Contains(c.Id),
             c.Status == ContentStatus.Rejected,
             c.Status == ContentStatus.Rejected && c.AuthorId == reader.UserId ? c.RejectionReason : null,
-            pictures.GetValueOrDefault(c.Id) ?? [])).ToList();
+            pictures.GetValueOrDefault(c.Id) ?? [], c.AuthorId == FormerMember.Id)).ToList();
     }
 
     // Postgres keeps microseconds; rounding here keeps cursors and values read back identical.

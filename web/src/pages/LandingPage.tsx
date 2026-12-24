@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
+import { useAuth } from '../auth/AuthContext'
+import { Alert } from '../components/Alert'
+import { ACCOUNT_TEXT } from '../lib/accountText'
 import { roles, slides, SLIDE_MS } from './landingContent'
 
 const YEAR = new Date().getFullYear()
@@ -9,6 +12,8 @@ const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion:
 // Public landing page for signed-out visitors (signed-in visitors are sent to /home, the video feed).
 export function LandingPage() {
   const [active, setActive] = useState(0)
+  // People land here after deleting their account in Settings.
+  const deleted = useAuth().accountDeleted
 
   // Slowly cycle the headlines, unless the visitor asks for less motion.
   useEffect(() => {
@@ -21,6 +26,7 @@ export function LandingPage() {
     <>
       <main className="landing">
         <section className="hero" aria-labelledby="hero-title">
+          {deleted && <Alert kind="success">{ACCOUNT_TEXT.deletedNotice}</Alert>}
           <p className="eyebrow enter">A community for families</p>
           {/* Screen readers get one steady heading; the rotating text is visual only. */}
           <h1 id="hero-title" className="visually-hidden">{slides[0].title} {slides[0].line}</h1>

@@ -7,6 +7,10 @@ export interface AuthState {
   login(email: string, password: string): Promise<void>
   logout(): Promise<void>
   setUser(user: Me | null): void
+  /** True once the account was deleted in this visit: signed-out pages show a goodbye note instead of the login page. */
+  accountDeleted: boolean
+  /** Signs out after DELETE /users/me succeeded. */
+  accountWasDeleted(): void
 }
 
 export const AuthContext = createContext<AuthState | null>(null)

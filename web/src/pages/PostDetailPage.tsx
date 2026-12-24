@@ -222,7 +222,7 @@ function PostView({ post, setPost, communityName, onMessage, onGone }: {
           {post.editedAt && <> · Edited</>}
         </span>
         <PostLabels post={post} />
-        <ActionsMenu label={`More actions for ${name}'s post`} items={actionsFor(post.isMine, 'post', name, !post.isTeam)}
+        <ActionsMenu label={`More actions for ${name}'s post`} items={actionsFor(post.isMine, 'post', name, !post.isTeam && !post.isFormerMember)}
           onSelect={(a) => { onMessage(undefined); if (a === 'edit') setEditing(true); else setActing(a) }} />
       </header>
 
@@ -483,7 +483,7 @@ function CommentItem({ comment, onLike, onAction, ref }: {
         </span>
         {comment.isPending && <span className="post-pending">Awaiting review</span>}
         {comment.isRejected && <span className="post-pending post-rejected">Not approved</span>}
-        <ActionsMenu label={`More actions for ${name}'s comment`} items={actionsFor(comment.isMine, 'comment', name)}
+        <ActionsMenu label={`More actions for ${name}'s comment`} items={actionsFor(comment.isMine, 'comment', name, !comment.isFormerMember)}
           onSelect={onAction} />
       </header>
       {comment.body && <p className="post-body">{comment.body}</p>}

@@ -8,6 +8,7 @@ namespace Api.Audit;
 public static class AuditActions
 {
     public const string UserRolesChanged = "user.roles.changed";
+    public const string UserDeleted = "user.deleted";
     public const string CohortsReconcileRun = "cohorts.reconcile.run";
     public const string PostApproved = "post.approved";
     public const string PostRejected = "post.rejected";
