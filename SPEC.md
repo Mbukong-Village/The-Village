@@ -41,7 +41,7 @@ Scope: Sprint 1 of `mvp.md`. Sprint 0 constraints: Azure hosting, Terraform-mana
 | | `/family/children…` | cookie / bearer | Child profiles: built in Sprint 2 (see below) |
 | POST | `/family/children/{id}/keep` | cookie / bearer | Keep as child profile after age 10 (not built yet) |
 | POST | `/family/children/{id}/upgrade` | cookie / bearer | Turn into the child's own account (age 10+, not built yet) |
-| GET | `/users?page=&pageSize=` · `/users/{id}` | Admin | List / view users |
+| GET | `/users?page=&pageSize=&q=&status=` · `/users/{id}` | Admin | List / view users, oldest first; `q` finds part of an email or display name (any case, at most 200 characters), `status` is `pending`, `active` or `suspended`; anything else is `400` |
 | PATCH | `/users/{id}/status` | Mod, Admin | Suspend or activate |
 | GET | `/roles` | Admin | List roles |
 | PUT | `/users/{id}/roles` | Admin | Replace a user's roles, e.g. `["Parent","Specialist"]` (not Admin) |

@@ -26,14 +26,35 @@ public static class AdminUserEndpoints
         return api;
     }
 
-    // GET /users?page=1&pageSize=20
-    private static async Task<IResult> ListUsers(AppDbContext db, int page = 1, int pageSize = 20)
+    public const int SearchMax = 200;
+
+    // GET /users?page=1&pageSize=20&q=&status=: oldest first. q matches part of the email or the display
+    // name, ignoring case; status is pending, active or suspended.
+    private static async Task<IResult> ListUsers(AppDbContext db, int page = 1, int pageSize = 20, string? q = null, string? status = null)
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
 
-        var total = await db.Users.CountAsync();
-        var rows = await db.Users.AsNoTracking()
+        var query = db.Users.AsNoTracking();
+        var search = q?.Trim();
+        if (!string.IsNullOrEmpty(search))
+        {
+            if (search.Length > SearchMax)
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["q"] = [$"Search for at most {SearchMax} characters."] });
+            var upper = search.ToUpperInvariant();
+            var lower = search.ToLowerInvariant();
+            query = query.Where(u => (u.NormalizedEmail != null && u.NormalizedEmail.Contains(upper))
+                || (u.Profile != null && u.Profile.DisplayName != null && u.Profile.DisplayName.ToLower().Contains(lower)));
+        }
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            if (!Enum.TryParse<UserStatus>(status.Trim(), ignoreCase: true, out var wanted) || int.TryParse(status, out _))
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["status"] = ["Use pending, active or suspended."] });
+            query = query.Where(u => u.Status == wanted);
+        }
+
+        var total = await query.CountAsync();
+        var rows = await query
             .OrderBy(u => u.CreatedAt).ThenBy(u => u.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .Select(u => new
