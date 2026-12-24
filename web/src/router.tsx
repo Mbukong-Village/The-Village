@@ -1,6 +1,7 @@
 import { createBrowserRouter, Navigate } from 'react-router'
-import { Layout } from './components/Layout'
+import { Layout, WideLayout } from './components/Layout'
 import { RedirectIfSignedIn, RequireAuth } from './auth/RequireAuth'
+import { LandingPage } from './pages/LandingPage'
 import { LoginPage } from './pages/LoginPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
@@ -10,6 +11,12 @@ import { ProfileSetupPage } from './pages/ProfileSetupPage'
 import { HomePage } from './pages/HomePage'
 
 export const routes = [
+  {
+    element: <WideLayout />,
+    children: [
+      { element: <RedirectIfSignedIn />, children: [{ path: '/', element: <LandingPage /> }] },
+    ],
+  },
   {
     element: <Layout />,
     children: [
@@ -27,7 +34,7 @@ export const routes = [
       {
         element: <RequireAuth />,
         children: [
-          { path: '/', element: <HomePage /> },
+          { path: '/home', element: <HomePage /> },
           { path: '/profile-setup', element: <ProfileSetupPage /> },
         ],
       },
