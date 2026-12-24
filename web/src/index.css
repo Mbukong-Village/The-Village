@@ -511,6 +511,10 @@ h1 { font-weight: var(--font-weight-heading); }
 
 @media (max-width: 480px) {
   .site-header { padding: var(--space-4); }
+  /* The menu goes under the wordmark and wraps, so every link stays visible and tappable. */
+  .site-header, .feed-bar { flex-wrap: wrap; row-gap: 0; }
+  .feed-bar { padding-top: var(--space-2); }
+  .site-header .site-nav[aria-label="Main"], .feed-nav { flex-basis: 100%; flex-wrap: wrap; column-gap: var(--space-4); row-gap: 0; overflow-x: visible; }
   .card { padding: var(--space-6) var(--space-4); }
   .app-main { padding: var(--space-4) var(--space-3); }
   .pair { grid-template-columns: 1fr; }
@@ -600,7 +604,7 @@ h1 { font-weight: var(--font-weight-heading); }
 .feed-player-tap:disabled { cursor: default; }
 .feed-player-play { display: grid; place-items: center; width: calc(var(--touch-target) * 1.5); height: calc(var(--touch-target) * 1.5); border-radius: 50%; background: var(--color-video-scrim); font-size: var(--font-size-lg); }
 .feed-player-error { position: absolute; inset: 0; display: grid; place-content: center; gap: var(--space-4); padding: var(--space-6); text-align: center; background: var(--color-video-scrim); color: var(--color-on-video); }
-.feed-player-controls { position: absolute; top: calc(var(--feed-bar-height) + var(--space-2)); right: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
+.feed-player-controls { position: absolute; top: calc(var(--feed-bar-offset, var(--feed-bar-height)) + var(--space-2)); right: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
 .feed-icon-button {
   min-width: var(--touch-target); min-height: var(--touch-target); border: 0; border-radius: 50%;
   background: var(--color-video-scrim); color: var(--color-on-video); font-size: var(--font-size-sm); font-weight: var(--font-weight-bold); cursor: pointer;
