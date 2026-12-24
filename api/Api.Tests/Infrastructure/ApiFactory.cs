@@ -1,0 +1,70 @@
+using Api.Data;
+using Api.Data.Entities;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Testcontainers.PostgreSql;
+
+namespace Api.Tests.Infrastructure;
+
+// One throwaway Postgres container per test run, shared by every test class in the "api" collection.
+// Tests use unique emails, so they don't interfere with each other.
+public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
+{
+    public const string AdminEmail = "admin@village.test";
+    public const string WebOrigin = "http://localhost:5173";
+
+    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder("postgres:18").Build();
+
+    public CapturedEmails Emails { get; } = new();
+
+    public async Task InitializeAsync()
+    {
+        await _db.StartAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseNpgsql(_db.GetConnectionString())
+            .UseSnakeCaseNamingConvention()
+            .Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.MigrateAsync();
+    }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseSetting("ConnectionStrings:Default", _db.GetConnectionString());
+        builder.UseSetting("Admin:Emails:0", AdminEmail);
+        builder.UseSetting("Cors:AllowedOrigins:0", WebOrigin);
+        // Every test request comes from the same (unknown) IP, so lift the limits; RateLimitTests lowers them again.
+        builder.UseSetting("RateLimits:LoginPerMinute", "100000");
+        builder.UseSetting("RateLimits:RegisterPerHour", "100000");
+        builder.UseSetting("RateLimits:ForgotPasswordPerHour", "100000");
+
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IEmailSender<User>>();
+            services.AddSingleton<IEmailSender<User>>(Emails);
+        });
+    }
+
+    // HTTPS base address so the Secure auth cookie is stored and sent back.
+    public HttpClient CreateApiClient() =>
+        CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            HandleCookies = true,
+            AllowAutoRedirect = false,
+        });
+
+    async Task IAsyncLifetime.DisposeAsync()
+    {
+        await base.DisposeAsync();
+        await _db.DisposeAsync();
+    }
+}
+
+[CollectionDefinition("api")]
+public class ApiCollection : ICollectionFixture<ApiFactory>;
