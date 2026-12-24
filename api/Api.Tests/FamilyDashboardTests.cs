@@ -45,7 +45,7 @@ public class FamilyDashboardTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task EachChild_GetsAgeRangeStageSummaryAndThreeMilestones()
+    public async Task EachChild_GetsAgeRangeStageSummaryAndOneMilestone()
     {
         var (parent, _) = await ParentAsync();
         await parent.AddChildIdAsync("Baby", monthsOld: -2);
@@ -58,20 +58,20 @@ public class FamilyDashboardTests(ApiFactory factory)
         Assert.Equal("Toddler", toddler.GetProperty("nickname").GetString());
         Assert.Equal("1 year 8 months", toddler.GetProperty("ageLabel").GetString());
         Assert.Equal("12-35m", toddler.GetProperty("ageRange").GetProperty("key").GetString());
-        AssertStage(toddler, "12–35 months");
+        AssertStage(toddler, "12–35 months", "Walking and first words");
 
         var baby = children[1];
         Assert.Equal("Expecting", baby.GetProperty("ageLabel").GetString());
-        AssertStage(baby, "Expecting");
+        AssertStage(baby, "Expecting", "Getting ready for birth");
 
-        static void AssertStage(JsonElement child, string name)
+        static void AssertStage(JsonElement child, string name, string milestone)
         {
             var stage = child.GetProperty("stage");
             Assert.Equal(name, stage.GetProperty("name").GetString());
-            Assert.StartsWith(JourneySeed.Marker, stage.GetProperty("summary").GetString());
+            Assert.False(string.IsNullOrWhiteSpace(stage.GetProperty("summary").GetString()));
             var milestones = stage.GetProperty("milestones");
-            Assert.Equal(3, milestones.GetArrayLength());
-            Assert.Equal($"{JourneySeed.Marker} {name} milestone 1", milestones[0].GetProperty("title").GetString());
+            Assert.Equal(1, milestones.GetArrayLength());
+            Assert.Equal(milestone, milestones[0].GetProperty("title").GetString());
         }
     }
 

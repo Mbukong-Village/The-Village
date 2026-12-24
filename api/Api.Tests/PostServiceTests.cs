@@ -159,7 +159,7 @@ public class PostServiceTests(ApiFactory factory)
         var next = (await Svc(s => s.HouseRulesAsync(alice))).Version + 1;
         await Db(async db =>
         {
-            db.HouseRules.Add(new HouseRulesVersion { Version = next, Text = "[PLACEHOLDER] v-next", PublishedAt = DateTimeOffset.UtcNow });
+            db.HouseRules.Add(new HouseRulesVersion { Version = next, Text = "House rules, next version", PublishedAt = DateTimeOffset.UtcNow });
             await db.SaveChangesAsync();
         });
         try

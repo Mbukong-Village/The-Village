@@ -42,7 +42,7 @@ describe('Post composer', () => {
     await user.click(postButton())
 
     const rules = await screen.findByRole('alertdialog', { name: 'House rules' })
-    expect(rules).toHaveTextContent('be kind')
+    expect(rules).toHaveTextContent('1. Be kind.')
     await user.click(within(rules).getByRole('button', { name: 'I agree' }))
 
     expect(await screen.findByText('Your post is up in Potty Training.')).toBeInTheDocument()

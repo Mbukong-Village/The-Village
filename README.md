@@ -80,7 +80,7 @@ On the feed: swipe, scroll or use the arrow keys; Like, Comments, Share and the 
 **Try the family features** (Parent accounts)
 
 1. On the dashboard, click **Add your first child**. Enter a nickname and the birth month and year, or switch on **Expecting a baby** and enter the due month and year.
-2. Back on the dashboard, each child has a card with their age, age range, journey stage and three milestones (placeholder text until the content team replaces it in `api/Api/Data/JourneySeed.cs`).
+2. Back on the dashboard, each child has a card with their age, age range, journey stage, a short summary and one milestone (text in `api/Api/Data/JourneySeed.cs`, a first draft for the content team to check).
 3. **Your groups** shows the monthly groups you're in, such as "Month 7", and any move in the last 30 days. Click a group to open its community page.
 4. Click **Edit** on a card to change or remove a child.
 
@@ -89,7 +89,7 @@ On the feed: swipe, scroll or use the arrow keys; Like, Comments, Share and the 
 1. Click **Communities** in the top bar. **My communities** lists the ones you're in, Monthly first.
 2. **Discover** lists every community, with search, type and age filters, and "Suggested for you" (Topic communities for your children's ages). Every month is listed, but only your child's own month can be joined.
 3. Click a community's name for its page: Join or Leave (Leave asks first), and its posts (see **Try posting** below). Leaving a Monthly community means the app won't add you back; you can rejoin while your child is that age.
-4. The eight Topic communities have placeholder descriptions until the content team replaces them in `api/Api/Data/CommunitySeed.cs`.
+4. The eight Topic communities' descriptions are in `api/Api/Data/CommunitySeed.cs`; their starter posts (`seed-starter-posts`) in `api/Api/Posting/StarterPosts.cs`.
 
 **Try posting** (members of a community)
 

@@ -12,7 +12,7 @@ import { stubDelay, stubStorage } from './stubStorage'
  *   automatically, ended when a child grows past them, never re-added after an opt-out.
  * - Parents see every community; Mentors and Specialists Topic ones only; no role: 403.
  * - Archived and unknown communities are 404 community_not_found.
- * Topic texts and age tags match the API's [PLACEHOLDER] seed (api/Api/Data/CommunitySeed.cs);
+ * Topic texts and age tags match the API's seed (api/Api/Data/CommunitySeed.cs);
  * member counts start from made-up numbers so the screens look lived in.
  */
 
@@ -38,13 +38,12 @@ const load = (): StubDb => JSON.parse(stubStorage().getItem(KEY) ?? '{}') as Stu
 const save = (db: StubDb) => stubStorage().setItem(KEY, JSON.stringify(db))
 
 const CREATED_AT = '2026-12-08T00:00:00+00:00'
-const marker = '[PLACEHOLDER]'
 const ALL = AGE_RANGES.map((r) => r.key)
 const EARLY = ['expecting', '0-11m', '12-35m', '3-5y']
 
 const topic = (n: number, name: string, description: string, ageRanges: string[], baseMembers: number): CatalogEntry => ({
   id: `7e57c0de-0000-4000-8000-${String(n).padStart(12, '0')}`, key: null, name,
-  description: `${marker} ${description}`, kind: 'topic', ageRanges, monthNumber: null, baseMembers, archived: false,
+  description, kind: 'topic', ageRanges, monthNumber: null, baseMembers, archived: false,
 })
 
 /** The stub id of a Monthly community, from its key ('month-7'). The family stub uses it too. */

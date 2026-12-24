@@ -2,14 +2,11 @@ using Api.Data.Entities;
 
 namespace Api.Data;
 
-// Seed data: the first Topic communities, each tagged with the age ranges it suits.
-// PLACEHOLDER CONTENT: every description below starts with "[PLACEHOLDER]" and is to be replaced
-// by the content team. Change the text here and add a migration. Admins can also edit them later.
-// Keep the IDs fixed: migrations rely on them.
+// Seed data: the first Topic communities, each tagged with the age ranges it suits. The web stub
+// (packages/client/src/api/stubCommunityApi.ts) has the same text. Change the text here and add a
+// migration. Admins can also edit them later. Keep the IDs fixed: migrations rely on them.
 public static class CommunitySeed
 {
-    public const string Marker = JourneySeed.Marker;
-
     private static readonly string[] AllAges = ["expecting", "0-11m", "12-35m", "3-5y", "6-8y", "9-12y", "13-17y"];
     private static readonly string[] Early = ["expecting", "0-11m", "12-35m", "3-5y"];
 
@@ -35,7 +32,7 @@ public static class CommunitySeed
     {
         Id = IdFor(t.N),
         Name = t.Name,
-        Description = $"{Marker} {t.Description}",
+        Description = t.Description,
         Kind = CommunityKind.Topic,
         SortOrder = t.N,
         IsActive = true,

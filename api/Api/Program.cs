@@ -141,7 +141,7 @@ if (args.Contains(StarterPosts.Command))
 {
     using var scope = app.Services.CreateScope();
     var result = await scope.ServiceProvider.GetRequiredService<StarterPosts>().SeedAsync();
-    app.Logger.LogInformation("Starter posts: {Added} added across {Communities} Topic communities", result.Added, result.Communities);
+    app.Logger.LogInformation("Starter posts: {Added} added, {Updated} updated across {Communities} Topic communities", result.Added, result.Updated, result.Communities);
     return;
 }
 

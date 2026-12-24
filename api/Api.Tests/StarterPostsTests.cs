@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Api.Tests;
 
-// seed-starter-posts: three [PLACEHOLDER] Community Team posts per active Topic community, once.
+// seed-starter-posts: three Community Team posts per active Topic community, once.
 [Collection("api")]
 public class StarterPostsTests(ApiFactory factory)
 {
@@ -24,7 +24,7 @@ public class StarterPostsTests(ApiFactory factory)
         t.Db(db => db.Posts.AsNoTracking().Where(p => p.CommunityId == community).ToListAsync());
 
     [Fact]
-    public async Task AddsThreeMarkedTeamPosts_ToEachActiveTopic_ShownToMembersWithTheWelcomeFirst()
+    public async Task AddsThreeWrittenTeamPosts_ToEachActiveTopic_ShownToMembersWithTheWelcomeFirst()
     {
         var (community, alice, _) = await t.CommunityWithTwoAsync();
 
@@ -36,7 +36,7 @@ public class StarterPostsTests(ApiFactory factory)
         {
             Assert.Equal(TeamAccount.Id, p.AuthorId);
             Assert.Equal(ContentStatus.Published, p.Status);
-            Assert.StartsWith(CommunitySeed.Marker, p.Body);
+            Assert.DoesNotContain(JourneySeed.Marker, p.Body);
         });
         var feed = (await t.Svc(s => s.FeedAsync(alice, community))).Value!.Items;
         Assert.Equal(3, feed.Count);
@@ -60,6 +60,27 @@ public class StarterPostsTests(ApiFactory factory)
         Assert.Equal(3, (await PostsIn(community)).Count);
         Assert.NotNull((await PostsIn(community)).Single(p => p.Id == first).DeletedAt);
         Assert.Equal(entries, await t.Db(db => db.AuditLog.CountAsync(a => a.Action == AuditActions.StarterPostsSeeded)));
+    }
+
+    [Fact]
+    public async Task UntouchedFirstDrafts_GetTheWrittenText_ButEditedOrDeletedPostsAreLeftAlone()
+    {
+        var community = await t.TopicAsync();
+        await SeedAsync();
+        var (welcome, tip, rules) = (StarterPosts.IdFor(community, 1), StarterPosts.IdFor(community, 2), StarterPosts.IdFor(community, 3));
+        const string draft = "[PLACEHOLDER] old text";
+        await t.Db(db => db.Posts.Where(p => p.Id == welcome || p.Id == tip || p.Id == rules).ExecuteUpdateAsync(s => s.SetProperty(p => p.Body, draft)));
+        await t.Db(db => db.Posts.Where(p => p.Id == tip).ExecuteUpdateAsync(s => s.SetProperty(p => p.EditedAt, DateTimeOffset.UtcNow)));
+        await t.Db(db => db.Posts.Where(p => p.Id == rules).ExecuteUpdateAsync(s => s.SetProperty(p => p.DeletedAt, DateTimeOffset.UtcNow)));
+
+        var again = await SeedAsync();
+
+        Assert.Equal(0, again.Added);
+        Assert.True(again.Updated >= 1);
+        var posts = (await PostsIn(community)).ToDictionary(p => p.Id, p => p.Body);
+        Assert.StartsWith("Welcome to ", posts[welcome]);
+        Assert.Equal(draft, posts[tip]);
+        Assert.Equal(draft, posts[rules]);
     }
 
     [Fact]

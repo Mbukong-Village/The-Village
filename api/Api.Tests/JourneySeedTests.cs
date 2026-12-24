@@ -5,12 +5,12 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Api.Tests;
 
-// Checks the migration seeded the journey: one stage per SPEC.md age range, three placeholder milestones each.
+// Checks the migrations seeded the journey: one stage per SPEC.md age range, with real text and one milestone each.
 [Collection("api")]
 public class JourneySeedTests(ApiFactory factory)
 {
     [Fact]
-    public async Task Migration_SeedsSevenStagesWithThreePlaceholderMilestonesEach()
+    public async Task Migration_SeedsSevenStagesWithOneWrittenMilestoneEach()
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -25,13 +25,11 @@ public class JourneySeedTests(ApiFactory factory)
             stages.Select(s => (s.MinAgeMonths, s.MaxAgeMonths)));
         Assert.All(stages, s =>
         {
-            Assert.StartsWith(JourneySeed.Marker, s.Summary);
-            Assert.Equal(3, s.Milestones.Count);
-            Assert.All(s.Milestones, m =>
-            {
-                Assert.StartsWith(JourneySeed.Marker, m.Title);
-                Assert.StartsWith(JourneySeed.Marker, m.Description);
-            });
+            Assert.DoesNotContain(JourneySeed.Marker, s.Summary);
+            var m = Assert.Single(s.Milestones);
+            Assert.Equal(s.Id * 10 + 1, m.Id);
+            Assert.DoesNotContain(JourneySeed.Marker, m.Title);
+            Assert.DoesNotContain(JourneySeed.Marker, m.Description);
         });
     }
 }

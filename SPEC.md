@@ -106,7 +106,7 @@ The engine and the seeded journey stages use the same boundaries (months, inclus
 | `9-12y` | 9–12 years | 108–155 | 6 |
 | `13-17y` | 13–17 years | 156–215 | 7 |
 
-Labels read "0 months", "1 month", "1 year", "2 years 3 months" or "Expecting". Stage names, summaries and milestones live in the database (`journey_stages`, `journey_milestones`), so the content team can change them without a code change. The seed text starts with `[PLACEHOLDER]` (`api/Api/Data/JourneySeed.cs`).
+Labels read "0 months", "1 month", "1 year", "2 years 3 months" or "Expecting". Stage names, summaries and milestones live in the database (`journey_stages`, `journey_milestones`), so the content team can change them without a code change. The seed (`api/Api/Data/JourneySeed.cs`) has a written first draft, for the content team to check: a two-sentence summary and one milestone per stage (general guidance, not medical advice; the youngest stages add "Every child develops at their own pace").
 
 ## Monthly groups
 
@@ -127,7 +127,7 @@ It runs after a child is added, edited or removed, when the dashboard or groups 
 | 12 | **Edit a child:** As a Parent, I want to correct my child's details. | Same rules as adding; age, range and groups update at once. |
 | 13 | **Remove a child:** As a Parent, I want to remove a profile. | A confirmation explains it is deleted permanently; removing ends the groups only that child caused. |
 | 14 | **Privacy note:** As a Parent, I want to know what is stored. | The form says only a nickname and month and year are kept, why, and that other parents never see them. Nicknames are never written to logs or error messages. |
-| 15 | **Family dashboard:** As a Parent, I want to see my family at a glance after logging in. | Greeting, profile summary, one card per child (nickname, age label, age range, stage name and summary, first 3 milestones), Add child; a friendly empty state with "Add your first child"; skeletons while loading and Try again on errors; one column on phones. |
+| 15 | **Family dashboard:** As a Parent, I want to see my family at a glance after logging in. | Greeting, profile summary, one card per child (nickname, age label, age range, stage name and summary, its milestone), Add child; a friendly empty state with "Add your first child"; skeletons while loading and Try again on errors; one column on phones. |
 | 16 | **Your groups:** As a Parent, I want to see my groups and recent moves. | Lists current groups and a note for each change in the last 30 days, e.g. "You moved to Month 7 this month". No members, no child details. |
 | 17 | **Move automatically:** As a Parent, I want to move groups as my child grows, without doing anything. | Done by the daily job and on every change, as above. An Admin can run the job by hand. |
 
@@ -137,7 +137,7 @@ It runs after a child is added, edited or removed, when the dashboard or groups 
 |--------|------|------|---------|
 | GET / POST | `/family/children` | Parent | List (oldest first, expected babies last) / add a child |
 | GET / PUT / DELETE | `/family/children/{id}` | Parent | View / edit / remove one of your children (`404` otherwise) |
-| GET | `/family/dashboard` | Parent | Display name and, per child: nickname, age label, age range, stage name and summary, first 3 milestones. Creates the family on first call. |
+| GET | `/family/dashboard` | Parent | Display name and, per child: nickname, age label, age range, stage name and summary, the stage's milestone. Creates the family on first call. |
 | GET | `/family/groups` | Parent | Current groups (`id`, `name`, `kind`, `joinedAt`) and moves in the last 30 days (`from`, `to`, `movedOn`) |
 | POST | `/admin/cohorts/reconcile` | Admin | Run the daily job now; returns `{ families, moves, failed }` only |
 
@@ -147,7 +147,7 @@ A child in a response: `id`, `nickname`, `birthYear`, `birthMonth`, `isExpecting
 
 - **families:** `id`, `owner_user_id` (unique, FK users, cascade), `created_at`.
 - **children:** `id` (uuid), `family_id` (FK, cascade), `nickname` (≤ 50), `birth_year`, `birth_month` (check 1–12), `is_expecting`, `created_at`. No age or range is stored.
-- **journey_stages:** `id`, `name`, `min_age_months`, `max_age_months` (inclusive; null for Expecting), `summary`. **journey_milestones:** `id`, `stage_id` (FK, cascade), `title`, `description`. Seeded: 7 stages, 3 placeholder milestones each, with fixed IDs.
+- **journey_stages:** `id`, `name`, `min_age_months`, `max_age_months` (inclusive; null for Expecting), `summary`. **journey_milestones:** `id`, `stage_id` (FK, cascade), `title`, `description`. Seeded: 7 stages, one milestone each (id = stage id × 10 + 1), with fixed IDs.
 - **communities:** `id`, `key` (unique; e.g. `month-7`, null for Topic), `name`, `description`, `kind` (`Monthly` / `Topic`), `month_number`, `sort_order`, `is_active`, `archived_at`, `created_by_user_id`, `created_at`.
 - **community_memberships:** `id`, `user_id`, `community_id`, `joined_at`, `left_at` (null while current), `opted_out`, `source` (`Auto` / `Joined`); unique (`user_id`, `community_id`); `xmin` as row version.
 - **cohort_move_events:** `id`, `user_id`, `from_community_id` (null for a join), `to_community_id` (null for a leave), `moved_on`, `created_at`.
@@ -158,7 +158,7 @@ A child in a response: `id`, `nickname`, `birthYear`, `birthMonth`, `isExpecting
 1. **Turning 10:** build Sprint 1 Story 7 (keep, upgrade or delete) now that 10–17-year-olds can be added?
 2. **Support access:** should Admins or Moderators ever see a family's children, for support?
 3. **Non-Parents:** can a Mentor or Specialist who is also a parent add the Parent role themselves? (Today they see a short explanation on the dashboard.)
-4. **Journey content:** the stage summaries and milestones are placeholders; who writes them, and is "first 3 milestones" the right number?
+4. **Journey content (decided December 2026):** one milestone per stage; a first draft is written and the content team checks it.
 5. **Time zone:** ages and moves use UTC. Is that acceptable for families far from UTC (a move can show up to a day early or late)?
 6. **Platform:** `mvp.md` staffs a React Native developer; Sprint 2 was built for web. When does mobile start?
 7. **Opting out:** the data supports it, but there is no "leave group" button yet. It arrives with Sprint 3's Leave.
@@ -174,7 +174,7 @@ Scope (from `mvp.md`): **Frontend:** Community List, Group Detail, Community Dis
 ## How Sprint 2's monthly groups become communities
 
 They already were: Sprint 2 built the Monthly groups in the `communities` table with kind `Monthly`, so Sprint 3 needed **no rename or data migration**. Sprint 3 added:
-- **Topic communities.** Eight are seeded with fixed ids and `[PLACEHOLDER]` descriptions (`Data/CommunitySeed.cs`): Sleep, Feeding and Nutrition, Potty Training, Working Parents, Starting School, Screen Time, Health and Wellbeing, Parent Self-care. Admins will create more once the Admin endpoints exist.
+- **Topic communities.** Eight are seeded with fixed ids and written descriptions (`Data/CommunitySeed.cs`): Sleep, Feeding and Nutrition, Potty Training, Working Parents, Starting School, Screen Time, Health and Wellbeing, Parent Self-care. Admins will create more once the Admin endpoints exist.
 - **Age-range tags** on communities (`0-11m`, `12-35m`, `3-5y`, ...; the same ranges as the journey engine), used by the age filter and by suggestions.
 - browsing, searching, a detail page, suggestions, and **Join / Leave** for both kinds, with member counts.
 
@@ -396,7 +396,7 @@ Member endpoints need the `CommunityMember` policy. A post or comment the caller
     - `ix_posts_deleted` for the purge.
 - **post_comments:** `id`, `post_id`, `author_id`, `body` (≤ 1,000), `status`, `created_at`, `edited_at`, `deleted_at`, `xmin`.
 - **post_likes:** primary key (`post_id`, `user_id`), `created_at`. Comment likes need a `comment_likes` table (not built).
-- **house_rules** (`version`, `text`, `published_at`; version 1 seeded as `[PLACEHOLDER]`) and **house_rules_acceptances** (primary key `user_id`, `version`).
+- **house_rules** (`version`, `text`, `published_at`; version 1 seeded with six written rules in `Data/RulesSeed.cs`) and **house_rules_acceptances** (primary key `user_id`, `version`).
 - **user_blocks:** primary key (`blocker_id`, `blocked_id`), `created_at`.
 - **content_reports:** `id`, `target_type` (`Post` / `Comment`), `target_id`, `reporter_id` (null once the reporter's account is deleted), `reason`, `status` (`Open` / `Actioned` / `Dismissed`), `created_at`; an index on open reports. `note` and a saved copy of the text are still to add.
 - **audit_log:** `id`, `actor_id` (set to null if the account is deleted, so entries outlive it), `action` (`user.roles.changed`, `cohorts.reconcile.run`, `post.approved`, `post.rejected`), `target_type`, `target_id`, `details` (jsonb: ids, role names and counts only), `created_at`; indexes on `created_at`, (`target_type`, `target_id`) and `actor_id`. Entries are saved in the same transaction as the action, except the manual reconcile run, whose entry is written after the run.
@@ -438,7 +438,7 @@ Registration never asks for an invite code (decided: invite codes were dropped).
   - One "Community Team" system account that can't sign in owns them (decided). Members never learn which Admin wrote one; the audit log records the Admin.
   - They're published at once, labelled `isTeam: true` with a "Community Team" badge, and can be reported but not blocked.
   - An Admin endpoint publishes one in any active community.
-- **Starter posts:** `dotnet run --project Api -- seed-starter-posts` adds three `[PLACEHOLDER]` Community Team posts to each Topic community. Running it again adds nothing.
+- **Starter posts:** `dotnet run --project Api -- seed-starter-posts` adds three Community Team posts to each Topic community (a welcome, a tip prompt and a house-rules reminder). Running it again adds nothing, except that starter posts still holding the old `[PLACEHOLDER]` drafts get the written text, unless someone edited or deleted them.
 - **Screens:**
   - `/moderation` (Moderators and Admins): the review queue with Approve and Reject.
   - `/admin` (Admins): "Post as Community Team".
@@ -1199,7 +1199,7 @@ Scope (from `mvp.md`): **Frontend:** Mentor Directory, Mentor Profiles. **App ti
 
 ### The code of conduct
 
-Versioned like the house rules: `codes_of_conduct` (version, text, published_at), version 1 seeded as `[PLACEHOLDER]` until the real wording is supplied (Q5). `GET /mentor-code-of-conduct` returns the current version and text. Publishing a new version doesn't affect applications already sent; approved Mentors aren't asked to accept again in this pass (Q5).
+Versioned like the house rules: `codes_of_conduct` (version, text, published_at), version 1 seeded with a written first draft (`Data/RulesSeed.cs`, seven points) for the content team to check (Q5). `GET /mentor-code-of-conduct` returns the current version and text. Publishing a new version doesn't affect applications already sent; approved Mentors aren't asked to accept again in this pass (Q5).
 
 ### Statuses and who changes them
 
@@ -1253,7 +1253,7 @@ Errors: `400` StatementEmpty, StatementTooLong, ReferencesInvalid, CodeOfConduct
 
 ## Database (migration `MentorApplications`)
 
-- `codes_of_conduct`: version (PK), text, published_at. Version 1 `[PLACEHOLDER]`.
+- `codes_of_conduct`: version (PK), text, published_at. Version 1 written (`Data/RulesSeed.cs`).
 - `mentor_applications`: id, user_id, status, statement, code_of_conduct_version, code_of_conduct_accepted_at, submitted_at, updated_at, decided_at, references_deleted_at. A unique index on user_id where status is Submitted, InReview, Approved or Suspended (one open application).
 - `mentor_application_references`: id, application_id, name, email, phone, relationship; a check that email or phone is set; deleted with the application.
 - `mentor_application_events`: id, application_id, from_status, to_status, changed_by (null for the applicant's own submission), note, created_at.

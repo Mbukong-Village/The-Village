@@ -27,7 +27,7 @@ describe('Family Dashboard', () => {
     expect(router.state.location.pathname).toBe('/children/new')
   })
 
-  it('shows one card per child with age, range, stage and three milestones', async () => {
+  it('shows one card per child with age, range, stage and its milestone', async () => {
     await signInDemo()
     const { id } = await addChild('Toddler', 20)
     await addChild('Baby', -2)
@@ -37,7 +37,9 @@ describe('Family Dashboard', () => {
     expect(toddler).toHaveTextContent('1 year 8 months')
     expect(within(toddler).getByText('12–35 months', { selector: '.badge' })).toBeInTheDocument()
     expect(within(toddler).getByRole('heading', { name: '12–35 months', level: 4 })).toBeInTheDocument()
-    expect(within(toddler).getByRole('list', { name: 'Milestones for 12–35 months' }).children).toHaveLength(3)
+    const milestones = within(toddler).getByRole('list', { name: 'Milestones for 12–35 months' })
+    expect(milestones.children).toHaveLength(1)
+    expect(milestones).toHaveTextContent('Walking and first words')
     expect(within(toddler).getByRole('link', { name: 'Edit Toddler' })).toHaveAttribute('href', `/children/${id}`)
     // Oldest first, expected babies last.
     const cards = within(screen.getByRole('list', { name: 'Your children' }))

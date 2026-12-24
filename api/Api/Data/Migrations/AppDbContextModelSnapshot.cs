@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223233942_DataProtectionKeys";
+    public override string LastMigrationId => "20261224004615_RulesText";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -317,7 +317,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     {
                         Version = 1,
                         PublishedAt = new DateTimeOffset(new DateTime(2026, 12, 23, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                        Text = "[PLACEHOLDER] Mentor code of conduct: listen first, stay within your experience, keep what parents share private, and never meet a child alone."
+                        Text = "The Village Mentor code of conduct\n\n1. Listen first. Help parents find their own way rather than telling them what they must do.\n2. Stay within your experience. Share what you've lived and learned, and point parents to a doctor, health visitor or other professional for medical, legal or mental health questions.\n3. Keep what parents share private. Never repeat it or post it elsewhere.\n4. Keep contact in The Village. Don't move conversations to personal phone numbers, email or social media, and never ask for or accept money or gifts.\n5. Never meet or contact a child alone, online or in person.\n6. Raise concerns at once. If you think a child or parent may be at risk of harm, report it through The Village straight away, and call emergency services if someone is in immediate danger.\n7. Treat every family fairly and with respect, whatever their background, beliefs or way of parenting.\n\nBreaking this code can mean losing your Mentor role."
                     });
             });
 
@@ -471,7 +471,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     {
                         Id = new Guid("7e57c0de-0000-4000-8000-000000000001"),
                         CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 8, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                        Description = "[PLACEHOLDER] Naps, night waking, routines and getting some rest yourself.",
+                        Description = "Naps, night waking, routines and getting some rest yourself.",
                         IsActive = true,
                         Kind = "Topic",
                         Name = "Sleep",
@@ -481,7 +481,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     {
                         Id = new Guid("7e57c0de-0000-4000-8000-000000000002"),
                         CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 8, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                        Description = "[PLACEHOLDER] Breast, bottle, first foods and fussy eaters.",
+                        Description = "Breast, bottle, first foods and fussy eaters.",
                         IsActive = true,
                         Kind = "Topic",
                         Name = "Feeding and Nutrition",
@@ -491,7 +491,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     {
                         Id = new Guid("7e57c0de-0000-4000-8000-000000000003"),
                         CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 8, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                        Description = "[PLACEHOLDER] Getting ready, accidents and what worked for other families.",
+                        Description = "Getting ready, accidents and what worked for other families.",
                         IsActive = true,
                         Kind = "Topic",
                         Name = "Potty Training",
@@ -501,7 +501,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     {
                         Id = new Guid("7e57c0de-0000-4000-8000-000000000004"),
                         CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 8, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                        Description = "[PLACEHOLDER] Childcare, going back to work and balancing it all.",
+                        Description = "Childcare, going back to work and balancing it all.",
                         IsActive = true,
                         Kind = "Topic",
                         Name = "Working Parents",
@@ -511,7 +511,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     {
                         Id = new Guid("7e57c0de-0000-4000-8000-000000000005"),
                         CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 8, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                        Description = "[PLACEHOLDER] Getting ready for school and the first year.",
+                        Description = "Getting ready for school and the first year.",
                         IsActive = true,
                         Kind = "Topic",
                         Name = "Starting School",
@@ -521,7 +521,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     {
                         Id = new Guid("7e57c0de-0000-4000-8000-000000000006"),
                         CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 8, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                        Description = "[PLACEHOLDER] Phones, tablets and TV: how much, when and what.",
+                        Description = "Phones, tablets and TV: how much, when and what.",
                         IsActive = true,
                         Kind = "Topic",
                         Name = "Screen Time",
@@ -531,7 +531,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     {
                         Id = new Guid("7e57c0de-0000-4000-8000-000000000007"),
                         CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 8, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                        Description = "[PLACEHOLDER] Everyday health questions, checkups and growing well.",
+                        Description = "Everyday health questions, checkups and growing well.",
                         IsActive = true,
                         Kind = "Topic",
                         Name = "Health and Wellbeing",
@@ -541,7 +541,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     {
                         Id = new Guid("7e57c0de-0000-4000-8000-000000000008"),
                         CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 8, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                        Description = "[PLACEHOLDER] Looking after yourself while you look after them.",
+                        Description = "Looking after yourself while you look after them.",
                         IsActive = true,
                         Kind = "Topic",
                         Name = "Parent Self-care",
@@ -1042,7 +1042,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     {
                         Version = 1,
                         PublishedAt = new DateTimeOffset(new DateTime(2026, 12, 9, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
-                        Text = "[PLACEHOLDER] House rules: be kind, keep it about parenting, and never share a child's personal details."
+                        Text = "The Village house rules\n\n1. Be kind. Disagree with ideas, never with people. No bullying, shaming or name-calling.\n2. Keep children safe and private. Don't share a child's full name, school, address, photos or anything else that could identify them, whether they're yours or someone else's.\n3. Keep it about parenting and family life. No selling, advertising or spam.\n4. Share experience, not diagnoses. Tips from other parents don't replace advice from a doctor, health visitor or other professional. In an emergency, call your local emergency number.\n5. Respect privacy. What people share here stays here: don't screenshot it or post it elsewhere.\n6. Report, don't retaliate. If something doesn't feel right, use Report and our moderators will look at it.\n\nBreaking these rules can mean your posts are removed or your account is suspended."
                     });
             });
 
@@ -1080,149 +1080,51 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     new
                     {
                         Id = 11,
-                        Description = "[PLACEHOLDER] Short description of milestone 1 for the Expecting stage.",
+                        Description = "Many families make a simple birth plan, pack a hospital bag, and sort out a car seat and a safe place for the baby to sleep. Ask your midwife or doctor about anything you're unsure of.",
                         StageId = 1,
-                        Title = "[PLACEHOLDER] Expecting milestone 1"
-                    },
-                    new
-                    {
-                        Id = 12,
-                        Description = "[PLACEHOLDER] Short description of milestone 2 for the Expecting stage.",
-                        StageId = 1,
-                        Title = "[PLACEHOLDER] Expecting milestone 2"
-                    },
-                    new
-                    {
-                        Id = 13,
-                        Description = "[PLACEHOLDER] Short description of milestone 3 for the Expecting stage.",
-                        StageId = 1,
-                        Title = "[PLACEHOLDER] Expecting milestone 3"
+                        Title = "Getting ready for birth"
                     },
                     new
                     {
                         Id = 21,
-                        Description = "[PLACEHOLDER] Short description of milestone 1 for the 0–11 months stage.",
+                        Description = "Many babies roll over by around 6 months, sit without support by around 9 months, and babble sounds like \"ba\" and \"da\". Every child develops at their own pace. If you're worried, talk to your health visitor or doctor.",
                         StageId = 2,
-                        Title = "[PLACEHOLDER] 0–11 months milestone 1"
-                    },
-                    new
-                    {
-                        Id = 22,
-                        Description = "[PLACEHOLDER] Short description of milestone 2 for the 0–11 months stage.",
-                        StageId = 2,
-                        Title = "[PLACEHOLDER] 0–11 months milestone 2"
-                    },
-                    new
-                    {
-                        Id = 23,
-                        Description = "[PLACEHOLDER] Short description of milestone 3 for the 0–11 months stage.",
-                        StageId = 2,
-                        Title = "[PLACEHOLDER] 0–11 months milestone 3"
+                        Title = "Rolling, sitting and first sounds"
                     },
                     new
                     {
                         Id = 31,
-                        Description = "[PLACEHOLDER] Short description of milestone 1 for the 12–35 months stage.",
+                        Description = "Most children walk by around 18 months and say a few words, then begin putting two words together, like \"more milk\", by around 2 years. Every child develops at their own pace. If you're worried, talk to your health visitor or doctor.",
                         StageId = 3,
-                        Title = "[PLACEHOLDER] 12–35 months milestone 1"
-                    },
-                    new
-                    {
-                        Id = 32,
-                        Description = "[PLACEHOLDER] Short description of milestone 2 for the 12–35 months stage.",
-                        StageId = 3,
-                        Title = "[PLACEHOLDER] 12–35 months milestone 2"
-                    },
-                    new
-                    {
-                        Id = 33,
-                        Description = "[PLACEHOLDER] Short description of milestone 3 for the 12–35 months stage.",
-                        StageId = 3,
-                        Title = "[PLACEHOLDER] 12–35 months milestone 3"
+                        Title = "Walking and first words"
                     },
                     new
                     {
                         Id = 41,
-                        Description = "[PLACEHOLDER] Short description of milestone 1 for the 3–5 years stage.",
+                        Description = "Many children this age take turns in games, speak in full sentences, and can dress themselves with a little help. Every child develops at their own pace. If you're worried, talk to your health visitor or doctor.",
                         StageId = 4,
-                        Title = "[PLACEHOLDER] 3–5 years milestone 1"
-                    },
-                    new
-                    {
-                        Id = 42,
-                        Description = "[PLACEHOLDER] Short description of milestone 2 for the 3–5 years stage.",
-                        StageId = 4,
-                        Title = "[PLACEHOLDER] 3–5 years milestone 2"
-                    },
-                    new
-                    {
-                        Id = 43,
-                        Description = "[PLACEHOLDER] Short description of milestone 3 for the 3–5 years stage.",
-                        StageId = 4,
-                        Title = "[PLACEHOLDER] 3–5 years milestone 3"
+                        Title = "Playing and talking with others"
                     },
                     new
                     {
                         Id = 51,
-                        Description = "[PLACEHOLDER] Short description of milestone 1 for the 6–8 years stage.",
+                        Description = "Many children start reading on their own and form closer friendships. Reading together and asking about their day help them build confidence.",
                         StageId = 5,
-                        Title = "[PLACEHOLDER] 6–8 years milestone 1"
-                    },
-                    new
-                    {
-                        Id = 52,
-                        Description = "[PLACEHOLDER] Short description of milestone 2 for the 6–8 years stage.",
-                        StageId = 5,
-                        Title = "[PLACEHOLDER] 6–8 years milestone 2"
-                    },
-                    new
-                    {
-                        Id = 53,
-                        Description = "[PLACEHOLDER] Short description of milestone 3 for the 6–8 years stage.",
-                        StageId = 5,
-                        Title = "[PLACEHOLDER] 6–8 years milestone 3"
+                        Title = "Reading and growing friendships"
                     },
                     new
                     {
                         Id = 61,
-                        Description = "[PLACEHOLDER] Short description of milestone 1 for the 9–12 years stage.",
+                        Description = "Puberty often starts between about 8 and 13 for girls and 9 and 14 for boys. Talking early and simply about body changes helps children feel prepared rather than worried.",
                         StageId = 6,
-                        Title = "[PLACEHOLDER] 9–12 years milestone 1"
-                    },
-                    new
-                    {
-                        Id = 62,
-                        Description = "[PLACEHOLDER] Short description of milestone 2 for the 9–12 years stage.",
-                        StageId = 6,
-                        Title = "[PLACEHOLDER] 9–12 years milestone 2"
-                    },
-                    new
-                    {
-                        Id = 63,
-                        Description = "[PLACEHOLDER] Short description of milestone 3 for the 9–12 years stage.",
-                        StageId = 6,
-                        Title = "[PLACEHOLDER] 9–12 years milestone 3"
+                        Title = "Getting ready for puberty"
                     },
                     new
                     {
                         Id = 71,
-                        Description = "[PLACEHOLDER] Short description of milestone 1 for the 13–17 years stage.",
+                        Description = "Teens take on more responsibility, from schoolwork to their own choices online and with friends. Agree boundaries together, keep talking, and look out for changes in mood or sleep that last.",
                         StageId = 7,
-                        Title = "[PLACEHOLDER] 13–17 years milestone 1"
-                    },
-                    new
-                    {
-                        Id = 72,
-                        Description = "[PLACEHOLDER] Short description of milestone 2 for the 13–17 years stage.",
-                        StageId = 7,
-                        Title = "[PLACEHOLDER] 13–17 years milestone 2"
-                    },
-                    new
-                    {
-                        Id = 73,
-                        Description = "[PLACEHOLDER] Short description of milestone 3 for the 13–17 years stage.",
-                        StageId = 7,
-                        Title = "[PLACEHOLDER] 13–17 years milestone 3"
+                        Title = "Growing independence"
                     });
             });
 
@@ -1262,7 +1164,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     {
                         Id = 1,
                         Name = "Expecting",
-                        Summary = "[PLACEHOLDER] Summary of the Expecting stage."
+                        Summary = "Your baby is on the way. Rest when you can, go to your antenatal checkups, and get ready together at a pace that suits your family."
                     },
                     new
                     {
@@ -1270,7 +1172,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                         MaxAgeMonths = 11,
                         MinAgeMonths = 0,
                         Name = "0–11 months",
-                        Summary = "[PLACEHOLDER] Summary of the 0–11 months stage."
+                        Summary = "The first year brings huge change: feeding, sleeping and getting to know each other. Lean on your village and your health visitor along the way."
                     },
                     new
                     {
@@ -1278,7 +1180,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                         MaxAgeMonths = 35,
                         MinAgeMonths = 12,
                         Name = "12–35 months",
-                        Summary = "[PLACEHOLDER] Summary of the 12–35 months stage."
+                        Summary = "Toddlers are on the move, learning words and testing limits. Simple routines, plenty of talking and patience with big feelings help them feel safe."
                     },
                     new
                     {
@@ -1286,7 +1188,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                         MaxAgeMonths = 71,
                         MinAgeMonths = 36,
                         Name = "3–5 years",
-                        Summary = "[PLACEHOLDER] Summary of the 3–5 years stage."
+                        Summary = "Preschoolers are curious, chatty and learning to play with others. Play, stories and steady routines help them get ready for school."
                     },
                     new
                     {
@@ -1294,7 +1196,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                         MaxAgeMonths = 107,
                         MinAgeMonths = 72,
                         Name = "6–8 years",
-                        Summary = "[PLACEHOLDER] Summary of the 6–8 years stage."
+                        Summary = "School becomes a big part of life. Children are reading, making friends and wanting more independence, while still needing you close."
                     },
                     new
                     {
@@ -1302,7 +1204,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                         MaxAgeMonths = 155,
                         MinAgeMonths = 108,
                         Name = "9–12 years",
-                        Summary = "[PLACEHOLDER] Summary of the 9–12 years stage."
+                        Summary = "Children grow more independent and friendships matter more. The first signs of puberty may appear, so keep conversations open and honest."
                     },
                     new
                     {
@@ -1310,7 +1212,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                         MaxAgeMonths = 215,
                         MinAgeMonths = 156,
                         Name = "13–17 years",
-                        Summary = "[PLACEHOLDER] Summary of the 13–17 years stage."
+                        Summary = "Teenagers are working out who they are. They need more privacy and independence, and still need to know you're there for them."
                     });
             });
 

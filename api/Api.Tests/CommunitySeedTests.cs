@@ -36,7 +36,7 @@ public class CommunitySeedTests(ApiFactory factory)
             Assert.Null(c.MonthNumber);
             Assert.True(c.IsActive);
             Assert.False(c.IsArchived);
-            Assert.StartsWith(CommunitySeed.Marker, c.Description);
+            Assert.DoesNotContain(JourneySeed.Marker, c.Description);
             Assert.NotEmpty(c.AgeRanges);
             Assert.All(c.AgeRanges, r => Assert.Contains(r.AgeRangeCode, codes));
         });

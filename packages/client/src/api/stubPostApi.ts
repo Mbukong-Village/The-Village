@@ -96,7 +96,8 @@ const STUB_TEAM_ID = 'stub-team'
 
 export const STUB_HOUSE_RULES = {
   version: 1,
-  text: '[PLACEHOLDER] House rules: be kind, keep it about parenting, and never share a child\'s personal details.',
+  // The same text as the API's seed (api/Api/Data/RulesSeed.cs).
+  text: "The Village house rules\n\n1. Be kind. Disagree with ideas, never with people. No bullying, shaming or name-calling.\n2. Keep children safe and private. Don't share a child's full name, school, address, photos or anything else that could identify them, whether they're yours or someone else's.\n3. Keep it about parenting and family life. No selling, advertising or spam.\n4. Share experience, not diagnoses. Tips from other parents don't replace advice from a doctor, health visitor or other professional. In an emergency, call your local emergency number.\n5. Respect privacy. What people share here stays here: don't screenshot it or post it elsewhere.\n6. Report, don't retaliate. If something doesn't feel right, use Report and our moderators will look at it.\n\nBreaking these rules can mean your posts are removed or your account is suspended.",
   publishedAt: '2026-12-09T00:00:00+00:00',
 }
 

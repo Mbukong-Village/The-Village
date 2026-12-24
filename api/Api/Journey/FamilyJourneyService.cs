@@ -11,7 +11,7 @@ namespace Api.Journey;
 // Stage text, limits and milestones are read from the database, so the content team can edit them.
 public class FamilyJourneyService(AppDbContext db, AgeCalculationEngine engine, CohortService cohorts, TimeProvider time)
 {
-    public const int MilestonesPerChild = 3;
+    public const int MilestonesPerChild = 1;
 
     // Returns the parent's family, creating it the first time. If two first calls race,
     // the unique index on owner_user_id rejects the second insert and it reads the winner's row.

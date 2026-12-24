@@ -1,3 +1,4 @@
+using Api.Data;
 using Api.Data.Entities;
 using Api.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -30,11 +31,20 @@ public class MentorApplicationTableTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task TheHouseRules_AreSeededAtVersion1_WithTheWrittenText()
+    {
+        var first = await t.Db(db => db.HouseRules.SingleAsync(h => h.Version == 1));
+        Assert.Equal(RulesSeed.HouseRules, first.Text);
+        Assert.DoesNotContain(JourneySeed.Marker, first.Text);
+    }
+
+    [Fact]
     public async Task TheCodeOfConduct_IsSeededAtVersion1()
     {
         var current = await t.Db(db => db.CodesOfConduct.OrderByDescending(c => c.Version).FirstAsync());
         Assert.Equal(1, current.Version);
-        Assert.StartsWith("[PLACEHOLDER]", current.Text);
+        Assert.Equal(RulesSeed.MentorCodeOfConduct, current.Text);
+        Assert.DoesNotContain(JourneySeed.Marker, current.Text);
     }
 
     [Fact]

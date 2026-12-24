@@ -326,7 +326,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasData(new HouseRulesVersion
             {
                 Version = 1,
-                Text = "[PLACEHOLDER] House rules: be kind, keep it about parenting, and never share a child's personal details.",
+                Text = RulesSeed.HouseRules,
                 PublishedAt = new DateTimeOffset(2026, 12, 9, 0, 0, 0, TimeSpan.Zero),
             });
         });
@@ -515,7 +515,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasData(new CodeOfConductVersion
             {
                 Version = 1,
-                Text = "[PLACEHOLDER] Mentor code of conduct: listen first, stay within your experience, keep what parents share private, and never meet a child alone.",
+                Text = RulesSeed.MentorCodeOfConduct,
                 PublishedAt = new DateTimeOffset(2026, 12, 23, 0, 0, 0, TimeSpan.Zero),
             });
         });

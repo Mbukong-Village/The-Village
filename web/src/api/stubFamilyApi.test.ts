@@ -50,7 +50,7 @@ describe('stubFamilyApi', () => {
     expect(await err(api.getChild(id))).toMatchObject({ status: 404, title: 'child_not_found' })
   })
 
-  it('builds the dashboard oldest first with stage, summary and three milestones', async () => {
+  it('builds the dashboard oldest first with stage, summary and one milestone', async () => {
     await api.addChild({ nickname: 'Baby', birthYear: 2026, birthMonth: 8 })
     await api.addChild({ nickname: 'Toddler', birthYear: 2024, birthMonth: 10 })
 
@@ -59,7 +59,8 @@ describe('stubFamilyApi', () => {
     expect(dash.displayName).toBe('Dana')
     expect(dash.children.map((c) => c.nickname)).toEqual(['Toddler', 'Baby'])
     expect(dash.children[0].stage?.name).toBe('12–35 months')
-    expect(dash.children[0].stage?.milestones).toHaveLength(3)
+    expect(dash.children[0].stage?.summary).toMatch(/^Toddlers are on the move/)
+    expect(dash.children[0].stage?.milestones).toEqual([expect.objectContaining({ title: 'Walking and first words' })])
   })
 
   it('lists Monthly groups and this month\'s move', async () => {
