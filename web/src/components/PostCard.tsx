@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import type { Post } from '@village/client/api/types'
 import { actionsFor, commentCountText, likeCountText, postPath, timeAgo } from '@village/client/lib/postText'
 import { ActionsMenu, type ContentAction } from './ActionsMenu'
+import { PostImages } from './PostImages'
 import { PostLabels, PostStatusNote } from './PostStatus'
 
 export type PostAction = ContentAction
@@ -33,7 +34,8 @@ export function PostCard({ post, onAction, ref }: Props) {
           items={actionsFor(post.isMine, 'post', post.author.displayName, !post.isTeam)} onSelect={(a) => onAction(a, post)} />
       </header>
       {/* Plain text only: React escapes it, and white-space keeps the writer's line breaks. */}
-      <p className="post-body">{post.body}</p>
+      {post.body && <p className="post-body">{post.body}</p>}
+      <PostImages images={post.images} owner={`${post.author.displayName}'s post`} />
       <PostStatusNote post={post} />
       <footer className="post-counts muted">
         <span>{likeCountText(post.likeCount)}</span>

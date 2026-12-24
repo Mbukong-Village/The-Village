@@ -297,7 +297,7 @@ The rules are pure functions in `api/Api/Posting/PostingRules.cs` (unit-tested),
   - It's `Pending`, and only its writer sees it, marked "Awaiting review".
   - Editing an approved post sends it back and hides it again.
   - Posts awaiting review take no comments or likes (`409 PostAwaitingReview`).
-- **Comments are never held by this setting.** Screening still holds flagged comments, though, with no way to approve them yet: see Q19.
+- **Comments are never held by this setting.** Screening still holds flagged comments, and comments with a picture always wait; both go to the comment queue (`/moderation/comments`, built December 2026, which answers Q19).
 - **Screening** (`IContentScreeningService`; the stand-in `BasicContentScreeningService` uses the term lists in `Screening:BlockedTerms` / `FlaggedTerms`):
   - Blocked text: `422 ContentBlocked`, nothing saved.
   - Flagged text: held as `Pending` even when review is off, and marked `flaggedByScreening` in the queue.
@@ -360,7 +360,8 @@ Member endpoints need the `CommunityMember` policy. A post or comment the caller
 | PUT / DELETE | `/comments/{commentId}` | Edit or delete own comment | Built |
 | PUT / DELETE | `/posts/{postId}/like` | Like or unlike; returns `{ postId, likeCount, isLiked }`. The per-person `likes` limit (120 an hour, shared by every like endpoint) | Built |
 | PUT / DELETE | `/comments/{commentId}/like` | Like or unlike a comment; returns `{ commentId, likeCount, isLiked }`. Same limit | Built (`comment_likes`, migration `CommentLikes`) |
-| POST | `/posts/{postId}/report` · `/comments/{commentId}/report` | Report `{ reason, note? }` | Not built |
+| POST | `/posts/{postId}/report` · `/comments/{commentId}/report` | Report `{ reason, note? }` → `204` | Built |
+| POST | `/images` | Upload a picture (body = the file, `Content-Type` its type) | Built |
 | POST | `/posts/{postId}/block-author` · `/comments/{commentId}/block-author` | Block the author | Not built (service built) |
 | GET / DELETE | `/users/me/blocks` · `/users/me/blocks/{id}` | See and undo my blocks | Not built |
 | GET | `/house-rules` | `{ version, text, publishedAt, acceptedByMe }` | Built |
@@ -369,6 +370,8 @@ Member endpoints need the `CommunityMember` policy. A post or comment the caller
 | GET | `/moderation/posts?cursor=` | Review queue (`ModeratorOnly`), oldest first, 20 per page | Built |
 | POST | `/moderation/posts/{postId}/approve` | `{ submittedAt }`; returns `{ postId, status: "published" }` | Built |
 | POST | `/moderation/posts/{postId}/reject` | `{ submittedAt, reason? }`; returns `{ postId, status: "rejected" }` | Built |
+| GET | `/moderation/comments?cursor=` | Comment review queue | Built |
+| POST | `/moderation/comments/{commentId}/approve` · `/reject` | As for posts; returns `{ commentId, status }` | Built |
 
 - **A post:** `id`, `communityId`, `author { displayName }`, `body`, `createdAt`, `editedAt`, `likeCount`, `commentCount`, `isLiked`, `isMine`, `isPending`, `isLocked`, `isRejected`, `rejectionReason` (the writer only).
 - **A comment:** `id`, `postId`, `author`, `body`, `createdAt`, `editedAt`, `likeCount`, `isLiked`, `isMine`, `isPending`.
@@ -394,9 +397,10 @@ Member endpoints need the `CommunityMember` policy. A post or comment the caller
     - `ix_posts_feed` on (`community_id`, `created_at` desc, `id` desc) where not deleted;
     - `ix_posts_review_queue` on (`submitted_at`, `id`) where `Pending` and not deleted;
     - `ix_posts_deleted` for the purge.
-- **post_comments:** `id`, `post_id`, `author_id`, `body` (≤ 1,000), `status`, `created_at`, `edited_at`, `deleted_at`, `xmin`.
+- **post_comments:** `id`, `post_id`, `author_id`, `body` (≤ 1,000), `status`, `created_at`, `edited_at`, `deleted_at`, `image_count`, review (`submitted_at`, `flagged_by_screening`, `reviewed_at`, `reviewed_by_id`, `rejection_reason`), `xmin`. Posts also have `image_count` (0–4); text may be empty only when it is above 0.
+- **content_images** (migration `PostPictures`): `id` (the stored picture's id), `uploader_id`, `post_id` or `comment_id` (never both), `position`, `width`, `height`, `thumbnail_width`, `thumbnail_height`, `bytes`, `created_at`, `attached_at`, `declared_at`, `removed_at` (stored copies gone).
 - **post_likes:** primary key (`post_id`, `user_id`), `created_at`. Comment likes need a `comment_likes` table (not built).
-- **house_rules** (`version`, `text`, `published_at`; version 1 seeded with six written rules in `Data/RulesSeed.cs`) and **house_rules_acceptances** (primary key `user_id`, `version`).
+- **house_rules** (`version`, `text`, `published_at`; version 1 seeded with six written rules in `Data/RulesSeed.cs`; version 2, December 24, 2026, migration `HouseRulesVersion2`, rewords rule 2 for pictures of children, so everyone accepts again before they next post or comment) and **house_rules_acceptances** (primary key `user_id`, `version`).
 - **user_blocks:** primary key (`blocker_id`, `blocked_id`), `created_at`.
 - **content_reports:** `id`, `target_type` (`Post` / `Comment`), `target_id`, `reporter_id` (null once the reporter's account is deleted), `reason`, `status` (`Open` / `Actioned` / `Dismissed`), `created_at`; an index on open reports. `note` and a saved copy of the text are still to add.
 - **audit_log:** `id`, `actor_id` (set to null if the account is deleted, so entries outlive it), `action` (`user.roles.changed`, `cohorts.reconcile.run`, `post.approved`, `post.rejected`), `target_type`, `target_id`, `details` (jsonb: ids, role names and counts only), `created_at`; indexes on `created_at`, (`target_type`, `target_id`) and `actor_id`. Entries are saved in the same transaction as the action, except the manual reconcile run, whose entry is written after the run.
@@ -429,6 +433,25 @@ The earlier proposal for posts stands:
 
   Q16 asks whether to keep posts as "Former member" instead.
 - **Data export:** everything they wrote or did, as JSON (their posts, comments, likes, acceptances, reports made and blocks), and never other people's text or who liked their posts.
+
+## Pictures in posts and comments (decided December 2026; being built)
+
+Every community role can add pictures: up to 4 on a post, 1 on a comment. Pictures of children are allowed with a declaration ("any child shown is my own or I have permission"), and every post or comment with a picture waits for a Moderator. The API and the web app are built.
+
+- **Web (built):** the post and comment boxes have "Add photos" / "Add a photo" (`components/PhotoPicker`): each picture uploads at once with a progress bar and Remove (which cancels), files the API wouldn't take are named with the reason, and a checkbox with the declaration appears once a photo is chosen; posting is refused until it's ticked and every photo has finished. Editing changes the text only. Pictures show as a grid of thumbnails (`components/PostImages`); tapping one opens it full size with Previous/Next, Escape or Close. A link that has expired shows "Reload the page to try again". The Review page has two queues, Posts and Comments, each showing the pictures. A rejected comment shows "Not approved" and the reason to its writer. Adding a photo before accepting the current house rules opens the rules first; after "I agree" the photo uploads, and "Not now" leaves it marked "Agree to the house rules to add photos."
+
+- **Upload first (built):** `POST /images`, the body is the file itself with its type as `Content-Type` (not a form, so another site can't send one without the CORS check). Only someone who could post (verified, not suspended, house rules accepted; a community role). `201 { id, width, height, url, thumbnailUrl, expiresAt }`. Errors: `415 TypeNotAllowed`, `400 ImageEmpty` / `NotAnImage`, `413 ImageTooLarge` / `TooManyPixels`, `503 StoreUnavailable`, `429 RateLimited` (`RateLimits:ImageUploadsPerHour`, 30, counted from `content_images`). A picture not used by a post or comment within a day is removed by the daily purge.
+- **Attach (built):** create a post or comment with `imageIds` (in order; 4 on a post, 1 on a comment, else `400 TooManyImages`) and `childDeclaration: true` (else `400 ImagesNotDeclared`). Only your own unused uploads, each once (else `400 ImageNotAvailable`, and nothing is saved). Text is optional when there are pictures. Editing changes the text only; pictures stay. The declaration time is kept on each picture (`declared_at`).
+- **Review (built):** a post or comment with pictures is `Pending` until a Moderator approves it, whatever `Posting:ReviewAllPosts` says. Comments now have the same review as posts: `GET /moderation/comments` (oldest first, with the post's text for context and the pictures), `POST /moderation/comments/{id}/approve|reject { submittedAt, reason? }`, the same `409 ChangedDuringReview` / `NotAwaitingReview` and `403 CannotReviewOwn`, audit `comment.approved` / `comment.rejected`. Approving adds it to the post's comment count. A rejected comment is shown only to its writer, with `isRejected` and `rejectionReason`. Comments screening held before this was built were put in the queue by the migration.
+- **Shown (built):** posts, comments and both queues carry `images: [{ id, width, height, url, thumbnailUrl, expiresAt }]`, with fresh links each time.
+- **Reports (built):** `POST /posts/{id}/report` and `/comments/{id}/report { reason, note? }` → `204`, for anyone who can see it, not their own (`403 CannotReportOwn`); reasons as for videos (`400 ReportReasonInvalid`), note up to 500 characters (`400 NoteTooLong`); reporting twice changes nothing. **Not built:** a Moderator screen for post and comment reports.
+- **House rules version 2 (built):** rule 2 now reads: "Keep children safe and private. Share a picture of a child only if they're your own or you have their parent's permission, and tick the box that says so; a moderator checks every picture before anyone else sees it. Never share a child's full name, school, address or anything else that shows who they are or where to find them, in words or in a picture (a school badge, a street sign, a house number)." The other rules are unchanged; version 1 is kept as published.
+- **Deleting (built):** deleting a post or comment removes its pictures (a post's include its comments') at once, unless it or its post has an open report; then the purge removes them with the row, 30 days later and once no report is open.
+
+- **What is taken (built):** JPEG, PNG and WebP up to 10 MB (`Images:MaxBytes`) and 40 million pixels (`Images:MaxPixels`, checked from the file's header before it is decoded). The file's real content decides its type, not its name or the type the browser sent. GIF, SVG and HEIC are refused (HEIC can't be decoded on the Linux server; phones hand browsers a JPEG).
+- **Cleaned (built):** every picture is turned upright from the camera's orientation tag and re-encoded as JPEG, which drops every hidden detail (location, camera, date). See-through parts become white. Two copies are kept: at most 2048 px on the longer side (`Images:MaxSide`) and a thumbnail at most 400 px (`Images:ThumbnailSide`). The original is never stored.
+- **Stored privately (built):** `IImageStore`, chosen by `Images:Store`: `Azure` (a private Blob Storage container, `Images:Container`, reached with the app's managed identity at `Images:BlobServiceUri`, or a connection string from the env var `Images__ConnectionString` for Azurite), `Local` (a folder, `Images:LocalPath`, default `App_Data/images`, for development) or `Fake` (tests). Keys are the picture's id (32 hex characters) and `{id}-thumb`; nothing else is accepted.
+- **Shown through short-lived links (built):** links last `Images:LinkMinutes` (15) and allow reading one picture only: an Azure user delegation SAS (`sp=r`, https only), or for the Local store `GET /api/v1/image-files/{token}`, a token protected with the app's Data Protection keys that names the picture and its expiry. A changed, made-up or expired token, or a deleted picture, is the same `404`. Links are made fresh whenever a picture is shown; they are never stored.
 
 ## Planned (agreed, not built)
 
@@ -466,7 +489,7 @@ Registration never asks for an invite code (decided: invite codes were dropped).
 16. **Account deletion:** delete the person's posts (with everyone's comments on them), or keep them as "Former member"?
 17. **Moderators reading:** must Moderators be members to read a community's posts outside the review queue? Assumed: they see posts only through the queue (and later, reports).
 18. **Monthly privacy:** in a Monthly community a display name appears next to a child's age group. Acceptable, or show initials there?
-19. **Flagged comments:** screening still holds flagged comments, but you decided comments never wait and nothing can approve them. Publish them at once (a) marked for Moderators to look at later, or (b) unmarked?
+19. **Flagged comments:** screening still holds flagged comments, but you decided comments never wait and nothing can approve them. Publish them at once (a) marked for Moderators to look at later, or (b) unmarked? **Overtaken (December 2026):** comments with pictures needed a review queue, so flagged comments now wait in it too (`/moderation/comments`). Say if you'd rather publish flagged comments at once.
 20. **Rejected posts:** keep them indefinitely (now), or remove them like deleted posts after 30 days?
 21. **Small choices made without asking (assumed):**
     - the five report reasons, and a 500-character note;
@@ -486,19 +509,21 @@ Scope (from `mvp.md`): **Frontend:** Video Feed, Video Player, Video Upload. **A
 
 ### Who can upload
 
-- **Parents, Mentors and creators** can upload. "Creator" isn't one of the app's roles: it's taken to mean Specialists (assumed, Q1). Admins can upload too; Moderators can't (assumed, Q1). Anyone else: `403 NotAllowedToUpload`.
-- **The account must be ready:** a verified email (`403 EmailUnverified`), created more than 24 hours ago (`403 AccountTooNew`, with the time it becomes allowed), not suspended, and the current house rules accepted (as Sprint 4, rule 6).
+- **Every community role can upload (decided December 2026):** Parents, Mentors, Specialists, Moderators and Admins (`VideoRules.UploaderRoles`; the web's `canUploadVideos` matches). Everyone sees **Upload video** in the menu. Every video still waits for a Moderator or Admin before anyone else sees it, and reviewers never review their own. Anyone without a community role (a Mentor or Specialist waiting for approval) gets `403`.
+- **The account must be ready:** a verified email (`403 EmailUnverified`), not suspended, and the current house rules accepted (as Sprint 4, rule 6). **Not built yet:** the 24-hour account age (`403 AccountTooNew`).
 - **Mentor and Specialist** here means the approved role: someone still waiting for approval has no community role yet, so they can't upload.
 
 ### Limits
 
-- **Uploads per day:** Parents 3, Mentors and Specialists 10 (Admins 10, assumed Q1). Someone with several roles gets the highest. Counted over the last 24 hours from every upload started, including failed and deleted ones (assumed, Q2), under a per-user lock as now; `429 RateLimited` with `Retry-After`. Settings `RateLimits:VideoUploadsPerDayParent` (3) and `RateLimits:VideoUploadsPerDayCreator` (10).
+- **Built today:** one limit for everyone, `RateLimits:VideoUploadsPerDay` (5). **Planned:** Parents 3, Mentors and Specialists 10 (Admins 10, assumed Q1). Someone with several roles gets the highest. Counted over the last 24 hours from every upload started, including failed and deleted ones (assumed, Q2), under a per-user lock as now; `429 RateLimited` with `Retry-After`. Settings `RateLimits:VideoUploadsPerDayParent` (3) and `RateLimits:VideoUploadsPerDayCreator` (10).
 - **Length:** at most 6 minutes (`Video:MaxDurationSeconds` = 360), enforced by Cloudflare (`maxDurationSeconds`). Longer fails with `VideoTooLong`.
 - **Size:** more than 0 bytes and at most 1 GB (`Video:MaxSizeBytes` = 1,073,741,824).
 - **File types:** MP4, MOV and WebM, as now (assumed, Q3).
 - **Title and description:** as now (1–100 and up to 1,000 characters, cleaned and screened like posts).
 
 ### Uploading over 200 MB: resumable uploads (decided by the 1 GB limit)
+
+**As built (Bunny Stream, which replaced Cloudflare, Dec 2026):** `POST /videos/uploads` creates the video at Bunny and returns Bunny's tus endpoint as `uploadUrl`, with `protocol: "tus"` and the signed `uploadHeaders` (`AuthorizationSignature`, `AuthorizationExpire`, `VideoId`, `LibraryId`). The web sends the file with `tus-js-client` in 50 MB parts and, after a dropped connection, carries on from what arrived (within the visit; nothing is kept after a reload). It never sends the file name or title: the metadata is the type and our video id. In Development the Fake provider's `uploadUrl` is the API's own stand-in, `/api/v1/dev/tusupload` (`Video:FakeUploadUrl`), so a real browser upload works on a laptop. The plan below was written for Cloudflare.
 
 Cloudflare's one-step browser upload takes at most 200 MB. Anything larger must use its resumable upload (the tus protocol), so every upload uses it, whatever the size:
 - **The API** asks Cloudflare for a one-time upload address: `POST /accounts/{id}/stream?direct_user=true` with `Tus-Resumable: 1.0.0`, `Upload-Length` (the declared size) and `Upload-Metadata` (`maxDurationSeconds`, `expiry`, `requiresignedurls`, `allowedorigins`). The address comes back in the `Location` header and the video id in the `stream-media-id` header (Cloudflare says not to read the id from the address). The file still never passes through our API.
@@ -622,7 +647,7 @@ You named five statuses. Two more are needed (assumed, Q5): one before the file 
 
 | # | Story | Acceptance criteria | Status |
 |---|-------|---------------------|--------|
-| 43 | **Upload a video:** As a parent, Mentor or Specialist, I want to share a video with a community I've joined. | `/studio/upload` in Creator Studio (`/videos/upload` redirects there; a "Creator Studio" link in the header for anyone who can upload): pick a file, a title, an optional description, and **a community** from the ones I've joined, and tick **both declarations**. The wrong type or size is refused before anything is sent, saying which types and how big (up to 1 GB, 6 minutes). Then "Uploading… 45%" with a progress bar, which screen readers hear in 10% steps, and Cancel. | Built, to change (community, two declarations, 1 GB) |
+| 43 | **Upload a video:** As a parent, Mentor or Specialist, I want to share a video with a community I've joined. | `/studio/upload` in Creator Studio (`/videos/upload` redirects there; a "Creator Studio" link in the header for anyone who can upload): pick a file, a title, an optional description, and **a community** from the ones I've joined, and tick **both declarations**. The wrong type or size is refused before anything is sent, saying which types and how big (up to 1 GB, 6 minutes). Then "Uploading… 45%" with a progress bar, which screen readers hear in 10% steps, and Cancel. | Built at `/videos/upload` with the community (only ones I've joined; a community's page links "Upload a video" with it chosen); still to change: Creator Studio, two declarations, 1 GB |
 | 44 | **Keep going after a dropped connection:** As a parent on a phone, I don't want to start a large upload again. | If the connection drops, the page says "Connection lost. We'll carry on when you're back online." and carries on from where it stopped, without me doing anything, while the page stays open. Cancel stops it for good. | Not built |
 | 45 | **Know when I can upload:** As a new or unverified member, I want to know why I can't upload yet. | Instead of the form: "Verify your email address to upload videos." with a link to send it again; "You can upload videos from {date and time}." for accounts under 24 hours old; "You can upload 3 videos a day. Try again in 3 hours." (10 for Mentors and Specialists); "Join a community to upload videos." with a link to Communities. Moderators don't see the Upload link. | Not built (the API refuses; the page doesn't explain) |
 | 46 | **Follow my upload:** As an uploader, I want to know what's happening. | After the upload: "Processing your video. This can take a few minutes." The page checks every 5 seconds, then shows the thumbnail, "Waiting for a moderator. Only you can see it." and **Watch your video**. | Built (without the Watch link) |
@@ -917,7 +942,7 @@ Errors: `400` CursorInvalid; `403` (not a Parent). It reads `videos`, `community
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| POST | `/videos/uploads` | `{ title, description?, fileName, contentType, sizeBytes, confirmedRights, confirmed? }` → `201 { video, uploadUrl, uploadExpiresAt }`. Rate-limited |
+| POST | `/videos/uploads` | `{ communityId, title, description?, fileName, contentType, sizeBytes, confirmedRights, confirmed? }` → `201 { video, uploadUrl, protocol, uploadHeaders, uploadExpiresAt }`. The community must exist (`404 CommunityNotFound`) and the uploader must have joined it (`403 NotAMember`). Rate-limited |
 | POST | `/videos/{id}/uploaded` | The browser's "upload finished". Checks with Cloudflare and returns the video. Calling it twice is harmless |
 | GET | `/videos/{id}` | Your own video at any status; anyone else's only when `Published`; otherwise `404` |
 | GET | `/videos/mine?cursor=` | Your videos, newest first, 20 per page (also `/me/videos`, with review results) |
@@ -928,9 +953,9 @@ Errors: `400` CursorInvalid; `403` (not a Parent). It reads `videos`, `community
 | DELETE | `/videos/{id}` | Delete your own: hidden at once, then removed from Cloudflare |
 | POST | `/webhooks/video` | Cloudflare's callback (signature, no sign-in) |
 | GET · POST | `/moderation/videos…` | See "Moderation and publishing" above |
-| POST · GET | `/dev/video-uploads/{providerId}` · `/dev/videos/{providerId}/thumbnail.svg` | Development only, local provider: the browser's upload (multipart field `file`) and the placeholder thumbnail |
+| POST · HEAD · PATCH | `/dev/tusupload` · `/dev/tusupload/{providerId}` | Development only, Fake provider with `Video:FakeUploadUrl`: a tus stand-in for Bunny's upload endpoint (signed headers checked, bytes discarded, the video is ready after `Video:FakeProcessingSeconds`). Fake thumbnails don't load locally |
 
-All built. The browser sends the file itself to `uploadUrl` as one multipart POST with the field `file` (Cloudflare's direct upload), without cookies.
+All built. The browser sends the file itself to `uploadUrl` with tus and the `uploadHeaders`, without cookies (see "Uploading over 200 MB").
 
 - **A video:** `id`, `title`, `description`, `status` (camelCase: `awaitingUpload` … `failed`), `failureCode`, `thumbnailUrl`, `durationSeconds`, `createdAt`, `isMine`, `rejectionReason` and `rejectionCode` (the uploader and reviewers only), `communityId`, `publishedAt`, `isKidSafe` (Admins only, else `null`), and `author { displayName }`. No provider ids, user ids, emails, file names or sizes in responses.
 - **Errors (problem+json, PascalCase codes as in Sprint 4):**
@@ -1030,7 +1055,7 @@ The write-up goes in `docs/testing/` with the date, the device or emulation, the
 
 ## Questions for you
 
-1. **Who uploads:** Mentors, Specialists and Admins only, or Parents too?
+1. **Who uploads (decided December 2026):** every community role, Parents included; every video is still reviewed first.
 2. **Children in videos:** forbid identifiable children other than the uploader's own, with the rights checkbox as the only check before review?
 3. **Where videos live:** one app-wide library, or each video belongs to a community, with that community's members only?
 4. **Limits:** MP4, MOV and WebM; 200 MB; 10 minutes; 5 a day. Larger files would need resumable (tus) uploads, which is more work.

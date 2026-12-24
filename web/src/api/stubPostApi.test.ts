@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { stubAuthApi } from '@village/client/api/stubAuthApi'
+import { stubAuthApi, stubSetRoles, stubSignedInUser } from '@village/client/api/stubAuthApi'
 import { stubCommunityApi } from '@village/client/api/stubCommunityApi'
 import {
-  STUB_BUSY_POST_ID, STUB_HOUSE_RULES, STUB_LOCKED_POST_ID, STUB_SLEEP_ID, stubPostApi as api, stubReports,
+  STUB_BUSY_POST_ID, STUB_HOUSE_RULES, STUB_LOCKED_POST_ID, STUB_SLEEP_ID, stubModerationApi, stubPostApi as api, stubReports,
 } from '@village/client/api/stubPostApi'
 import { ApiError } from '@village/client/api/types'
 
@@ -74,8 +74,9 @@ describe('stubPostApi', () => {
     expect((await api.postFeed(POTTY)).items).toEqual([])
     expect((await err(api.createPost(POTTY, { body: 'hi' }))).title).toBe('HouseRulesNotAccepted')
     expect((await api.houseRules()).acceptedByMe).toBe(false)
-    expect((await err(api.acceptHouseRules(2))).title).toBe('HouseRulesOutdated')
-    expect((await api.acceptHouseRules(1)).acceptedByMe).toBe(true)
+    expect((await err(api.acceptHouseRules(STUB_HOUSE_RULES.version - 1))).title).toBe('HouseRulesOutdated')
+    expect((await err(api.acceptHouseRules(STUB_HOUSE_RULES.version + 1))).title).toBe('HouseRulesOutdated')
+    expect((await api.acceptHouseRules(STUB_HOUSE_RULES.version)).acceptedByMe).toBe(true)
     expect((await api.createPost(POTTY, { body: 'hi' })).isMine).toBe(true)
   })
 
@@ -211,7 +212,7 @@ describe('stubPostApi', () => {
 
     it('adds a plain-text comment of 1 to 1000 characters and counts it', async () => {
       await stubCommunityApi.joinCommunity(POTTY)
-      const post = await (async () => { await api.acceptHouseRules(1); return api.createPost(POTTY, { body: 'Question' }) })()
+      const post = await (async () => { await api.acceptHouseRules(STUB_HOUSE_RULES.version); return api.createPost(POTTY, { body: 'Question' }) })()
 
       const comment = await api.addComment(post.id, { body: '  <i>Good</i> luck!  ' })
 
@@ -375,7 +376,7 @@ describe('stubPostApi', () => {
       await stubCommunityApi.joinCommunity(STUB_SLEEP_ID)
       expect((await err(api.likePost('stub-post-sleep-01'))).title).toBe('HouseRulesNotAccepted')
 
-      await api.acceptHouseRules(1)
+      await api.acceptHouseRules(STUB_HOUSE_RULES.version)
       const pending = await api.createPost(STUB_SLEEP_ID, { body: 'I want to end it all' })
       const refused = await err(api.likePost(pending.id))
       expect([refused.status, refused.title]).toEqual([409, 'PostAwaitingReview'])
@@ -400,6 +401,66 @@ describe('stubPostApi', () => {
 
       expect((await api.unlikeComment(comment.id)).likeCount).toBe(comment.likeCount)
       expect((await api.unlikeComment(comment.id)).likeCount).toBe(comment.likeCount)
+    })
+  })
+
+  describe('pictures', () => {
+    const file = (type = 'image/jpeg', size = 100) => new File([new Uint8Array(size)], 'p.jpg', { type })
+    const upload = async () => (await api.uploadImage(file())).id
+
+    it('checks the file, and needs the house rules', async () => {
+      await stubCommunityApi.joinCommunity(POTTY)
+      expect((await err(api.uploadImage(file()))).title).toBe('HouseRulesNotAccepted')
+      await api.acceptHouseRules(STUB_HOUSE_RULES.version)
+      expect((await err(api.uploadImage(file('image/gif')))).status).toBe(415)
+      expect((await err(api.uploadImage(file('image/png', 0)))).title).toBe('ImageEmpty')
+      expect((await err(api.uploadImage(file('image/webp', 10 * 1024 * 1024 + 1)))).title).toBe('ImageTooLarge')
+      const image = await api.uploadImage(file('image/webp'))
+      expect(image.thumbnailUrl).toContain(image.id)
+    })
+
+    it('takes only your own unused pictures, up to 4, with the declaration, and holds the post for review', async () => {
+      await ready()
+      const a = await upload()
+      expect((await err(api.createPost(POTTY, { body: 'Hi', imageIds: [a] }))).title).toBe('ImagesNotDeclared')
+      const five = [a, await upload(), await upload(), await upload(), await upload()]
+      expect((await err(api.createPost(POTTY, { body: 'Hi', imageIds: five, childDeclaration: true }))).title).toBe('TooManyImages')
+      expect((await err(api.createPost(POTTY, { body: 'Hi', imageIds: [a, a], childDeclaration: true }))).title).toBe('ImageNotAvailable')
+
+      const post = await api.createPost(POTTY, { body: '', imageIds: [five[1], a], childDeclaration: true })
+      expect(post.isPending).toBe(true)
+      expect(post.images.map((i) => i.id)).toEqual([five[1], a])
+      expect((await err(api.createPost(POTTY, { body: 'Again', imageIds: [a], childDeclaration: true }))).title).toBe('ImageNotAvailable')
+
+      await signInAs('Bo')
+      await ready()
+      expect((await err(api.createPost(POTTY, { body: 'Mine?', imageIds: [five[2]], childDeclaration: true }))).title).toBe('ImageNotAvailable')
+      expect((await api.postFeed(POTTY)).items).toEqual([]) // still waiting for review
+    })
+
+    it('holds a comment with a picture until approved, then counts it', async () => {
+      await ready(STUB_SLEEP_ID)
+      const before = (await api.getPost(STUB_BUSY_POST_ID)).commentCount
+      const comment = await api.addComment(STUB_BUSY_POST_ID, { body: '', imageIds: [await upload()], childDeclaration: true })
+      expect(comment.isPending).toBe(true)
+      expect((await err(api.addComment(STUB_BUSY_POST_ID, { body: 'x', imageIds: [await upload(), await upload()], childDeclaration: true }))).title)
+        .toBe('TooManyImages')
+
+      await signInAs('Mo')
+      stubSetRoles(stubSignedInUser()!.email, ['Parent', 'Moderator'])
+      const item = (await stubModerationApi.commentReviewQueue()).items.find((i) => i.id === comment.id)!
+      expect(item.images).toHaveLength(1)
+      await stubModerationApi.approveComment(item.id, item.submittedAt)
+      await stubCommunityApi.joinCommunity(STUB_SLEEP_ID)
+      expect((await api.getPost(STUB_BUSY_POST_ID)).commentCount).toBe(before + 1)
+    })
+
+    it('stops showing the pictures of a deleted post', async () => {
+      await ready()
+      const post = await api.createPost(POTTY, { body: 'Bye', imageIds: [await upload()], childDeclaration: true })
+      await api.deletePost(post.id)
+      const db = JSON.parse(localStorage.getItem('village.stub-posts-v4')!)
+      expect(db.images.every((i: { removed: boolean }) => i.removed)).toBe(true)
     })
   })
 })

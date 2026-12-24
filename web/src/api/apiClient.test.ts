@@ -244,7 +244,7 @@ describe('apiClient', () => {
       json(201, { video, uploadUrl: 'https://upload.test/x', uploadExpiresAt: '2026-12-15T13:00:00Z' }),
       json(200, video), json(200, video), new Response(null, { status: 204 }),
     )
-    const req = { title: 'T', fileName: 'a.mp4', contentType: 'video/mp4', sizeBytes: 10, confirmedRights: true }
+    const req = { communityId: 'c1', title: 'T', fileName: 'a.mp4', contentType: 'video/mp4', sizeBytes: 10, confirmedRights: true }
 
     expect((await api.startUpload(req)).uploadUrl).toBe('https://upload.test/x')
     await api.finishUpload('v 1')

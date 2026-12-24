@@ -5,6 +5,7 @@ import { UploadError, type UploadFailure } from './uploadFile'
 import { cleanText, screen, textLength } from '../lib/postRules'
 import { VIDEO_DESCRIPTION_MAX, VIDEO_MAX_BYTES, VIDEO_TITLE_MAX, canUploadVideos, checkVideoFile } from '../lib/videoRules'
 import { stubDelay, stubStorage } from './stubStorage'
+import { stubCommunityAccess } from './stubCommunityApi'
 
 /*
  * In-browser stand-in for the videos API, used by the page tests. Same rules and error codes as
@@ -17,6 +18,7 @@ import { stubDelay, stubStorage } from './stubStorage'
 interface StubVideo {
   id: string
   ownerId: string
+  communityId: string
   title: string
   description: string | null
   status: Video['status']
@@ -79,6 +81,10 @@ export const stubVideoApi: VideoApi = {
     const me = signedIn()
     if (!canUploadVideos(me)) throw problem(403, 'NotACreator')
     if (!req.confirmedRights) throw problem(400, 'RightsNotConfirmed')
+    // As the API: the community must exist and not be archived, and the uploader must have joined it.
+    const access = stubCommunityAccess(req.communityId)
+    if (!access.visible || access.archived) throw problem(404, 'CommunityNotFound')
+    if (!access.member) throw problem(403, 'NotAMember', { communityId: req.communityId })
     const fileProblem = checkVideoFile({ name: req.fileName, type: req.contentType, size: req.sizeBytes })
     if (fileProblem) throw problem(400, fileProblem === 'type' ? 'VideoTypeNotAllowed' : fileProblem === 'empty' ? 'VideoEmpty' : 'VideoTooLarge')
     const title = cleanText(req.title ?? '')
@@ -98,15 +104,16 @@ export const stubVideoApi: VideoApi = {
     if (stubVideoControls.serviceDown) throw problem(502, 'VideoServiceUnavailable')
 
     const video: StubVideo = {
-      id: crypto.randomUUID(), ownerId: me.id, title, description, status: 'awaitingUpload', failureCode: null,
+      id: crypto.randomUUID(), ownerId: me.id, communityId: req.communityId, title, description, status: 'awaitingUpload', failureCode: null,
       createdAt: new Date().toISOString(), fileReceived: false, rejectionReason: null,
     }
     save([...load(), video])
-    return { video: view(video, me.id), uploadUrl: `https://upload.stub.test/${video.id}`, uploadExpiresAt: new Date(Date.now() + 3600_000).toISOString() }
+    return { video: view(video, me.id), uploadUrl: 'https://upload.stub.test/tusupload', protocol: 'tus',
+      uploadHeaders: { VideoId: video.id, AuthorizationSignature: 'stub', AuthorizationExpire: '0', LibraryId: '0' }, uploadExpiresAt: new Date(Date.now() + 3600_000).toISOString() }
   },
 
-  async sendFile(uploadUrl, file, onProgress, signal) {
-    const id = uploadUrl.split('/').pop()!
+  async sendFile(target, file, onProgress, signal) {
+    const id = target.uploadHeaders.VideoId
     const failure = stubVideoControls.nextSendFails
     stubVideoControls.nextSendFails = undefined
     const total = file.size

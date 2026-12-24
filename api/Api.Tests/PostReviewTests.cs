@@ -248,7 +248,7 @@ public class PostReviewTests(ApiFactory factory)
             if (match.Count > 0) { item = match[0]; break; }
             cursor = page.GetProperty("nextCursor").GetString();
         } while (cursor is not null);
-        Assert.Equal(["id", "communityId", "communityName", "author", "body", "createdAt", "editedAt", "submittedAt", "flaggedByScreening"],
+        Assert.Equal(["id", "communityId", "communityName", "author", "body", "createdAt", "editedAt", "submittedAt", "flaggedByScreening", "images"],
             item.EnumerateObject().Select(p => p.Name));
 
         var stale = await mod.PostAsJsonAsync($"/api/v1/moderation/posts/{post.Id}/approve", new { submittedAt = DateTimeOffset.UtcNow });

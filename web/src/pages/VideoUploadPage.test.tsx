@@ -3,9 +3,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { stubFinishProcessing, stubVideoApi, stubVideoControls, stubVideos } from '@village/client/api/stubVideoApi'
 import { UploadError } from '@village/client/api/uploadFile'
 import { videoApi } from '../api/videoApi'
+import { stubSetRoles } from '@village/client/api/stubAuthApi'
 import { signInDemo } from '../test/family'
+import { DEMO } from '../test/renderApp'
 import { renderApp } from '../test/renderApp'
 import { signInDemoAs } from '../test/staff'
+import { stubCommunityApi } from '@village/client/api/stubCommunityApi'
+import { STUB_SLEEP_ID } from '@village/client/api/stubPostApi'
+
+const POTTY = '7e57c0de-0000-4000-8000-000000000003'
+const joinSleep = () => stubCommunityApi.joinCommunity(STUB_SLEEP_ID)
 
 const video = (name = 'clip.mp4', type = 'video/mp4', size = 1000) => {
   const file = new File(['x'], name, { type })
@@ -27,15 +34,26 @@ afterEach(() => {
 })
 
 describe('Upload a video (/videos/upload)', () => {
-  it('is only for Mentors, Specialists and Admins', async () => {
+  it('is open to Parents, with the Upload video link in the menu', async () => {
+    await signInDemo()
+    await joinSleep()
+    renderApp('/videos/upload')
+    expect(await screen.findByRole('link', { name: 'Upload video' })).toHaveAttribute('href', '/videos/upload')
+    expect(await screen.findByLabelText(/Title/)).toBeInTheDocument()
+    expect(screen.queryByText("Only members of The Village's communities can upload videos.")).not.toBeInTheDocument()
+  })
+
+  it('is closed to someone without a community role (a Mentor waiting for approval)', async () => {
+    stubSetRoles(DEMO.email, [])
     await signInDemo()
     renderApp('/videos/upload')
-    expect(await screen.findByText('Only Mentors, Specialists and Admins can upload videos.')).toBeInTheDocument()
+    expect(await screen.findByText("Only members of The Village's communities can upload videos.")).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Upload video' })).not.toBeInTheDocument()
   })
 
   it('uploads, shows processing, then waits for a moderator with the thumbnail', async () => {
     await signInDemoAs('Mentor')
+    await joinSleep()
     const { user } = renderApp('/videos/upload')
     expect(await screen.findByRole('link', { name: 'Upload video' })).toHaveAttribute('href', '/videos/upload')
 
@@ -45,7 +63,7 @@ describe('Upload a video (/videos/upload)', () => {
     expect(await screen.findByText('Processing your video. This can take a few minutes.')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Processing your video' })).toHaveFocus()
     const [saved] = stubVideos()
-    expect(saved).toMatchObject({ title: 'Settling a baby at night', status: 'processing' })
+    expect(saved).toMatchObject({ communityId: STUB_SLEEP_ID, title: 'Settling a baby at night', status: 'processing' })
 
     stubFinishProcessing(saved.id)
     expect(await screen.findByText('Waiting for a moderator. Only you can see it.')).toBeInTheDocument()
@@ -58,6 +76,7 @@ describe('Upload a video (/videos/upload)', () => {
 
   it('shows the progress, announces it in 10% steps, and can be cancelled', async () => {
     await signInDemoAs('Specialist')
+    await joinSleep()
     vi.spyOn(videoApi, 'sendFile').mockImplementation((_url, _file, onProgress, signal) => new Promise((_, reject) => {
       onProgress(47, 100)
       signal?.addEventListener('abort', () => reject(new UploadError('cancelled')))
@@ -80,6 +99,7 @@ describe('Upload a video (/videos/upload)', () => {
 
   it('refuses the wrong type or a file over 200 MB before sending anything', async () => {
     await signInDemoAs('Mentor')
+    await joinSleep()
     const { user } = renderApp('/videos/upload')
     await fillIn(user, video('clip.avi', 'video/x-msvideo'))
     expect(screen.getByText("That file isn't a video we can take. Choose an MP4, MOV or WebM video.")).toBeInTheDocument()
@@ -96,6 +116,7 @@ describe('Upload a video (/videos/upload)', () => {
 
   it('asks for a title and the rights confirmation, focusing the first one missing', async () => {
     await signInDemoAs('Mentor')
+    await joinSleep()
     const { user } = renderApp('/videos/upload')
     fireEvent.change(await screen.findByLabelText('Video file'), { target: { files: [video('clip.MOV', '')] } })
     await user.click(screen.getByRole('button', { name: 'Upload video' }))
@@ -108,6 +129,7 @@ describe('Upload a video (/videos/upload)', () => {
 
   it('explains a lost connection and keeps the details for Try again', async () => {
     await signInDemoAs('Mentor')
+    await joinSleep()
     stubVideoControls.nextSendFails = 'network'
     const { user } = renderApp('/videos/upload')
     await fillIn(user)
@@ -122,6 +144,7 @@ describe('Upload a video (/videos/upload)', () => {
 
   it('explains a processing failure in plain words', async () => {
     await signInDemoAs('Mentor')
+    await joinSleep()
     const { user } = renderApp('/videos/upload')
     await fillIn(user)
     await user.click(screen.getByRole('button', { name: 'Upload video' }))
@@ -133,8 +156,9 @@ describe('Upload a video (/videos/upload)', () => {
 
   it('says when the daily limit is reached', async () => {
     await signInDemoAs('Mentor')
+    await joinSleep()
     for (let i = 0; i < 5; i++)
-      await stubVideoApi.startUpload({ title: `Video ${i}`, fileName: 'a.mp4', contentType: 'video/mp4', sizeBytes: 10, confirmedRights: true })
+      await stubVideoApi.startUpload({ communityId: STUB_SLEEP_ID, title: `Video ${i}`, fileName: 'a.mp4', contentType: 'video/mp4', sizeBytes: 10, confirmedRights: true })
     const { user } = renderApp('/videos/upload')
     await fillIn(user)
     await user.click(screen.getByRole('button', { name: 'Upload video' }))
@@ -143,6 +167,7 @@ describe('Upload a video (/videos/upload)', () => {
 
   it('says when the video service is down', async () => {
     await signInDemoAs('Mentor')
+    await joinSleep()
     stubVideoControls.serviceDown = true
     const { user } = renderApp('/videos/upload')
     await fillIn(user)
@@ -152,6 +177,7 @@ describe('Upload a video (/videos/upload)', () => {
 
   it('asks before uploading a title with personal details', async () => {
     await signInDemoAs('Mentor')
+    await joinSleep()
     const { user } = renderApp('/videos/upload')
     await fillIn(user, video(), 'Call me on 07700 900123')
     await user.click(screen.getByRole('button', { name: 'Upload video' }))
@@ -159,5 +185,56 @@ describe('Upload a video (/videos/upload)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Upload anyway' }))
     expect(await screen.findByText('Processing your video. This can take a few minutes.')).toBeInTheDocument()
+  })
+
+  it('asks the Parent to join a community first when they are in none', async () => {
+    await signInDemoAs('Mentor')
+    renderApp('/videos/upload')
+    expect(await screen.findByRole('heading', { name: 'Join a community first' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Discover communities' })).toHaveAttribute('href', '/communities?tab=discover')
+    expect(screen.queryByLabelText('Title')).not.toBeInTheDocument()
+  })
+
+  it('with several communities, asks which one first, and shares the video there', async () => {
+    await signInDemoAs('Mentor')
+    await joinSleep()
+    await stubCommunityApi.joinCommunity(POTTY)
+    const { user } = renderApp('/videos/upload')
+    await fillIn(user)
+    await user.click(screen.getByRole('button', { name: 'Upload video' }))
+    expect(screen.getByText('Choose the community to share your video in.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Community')).toHaveFocus()
+    expect(stubVideos()).toHaveLength(0)
+
+    await user.selectOptions(screen.getByLabelText('Community'), 'Potty Training')
+    await user.click(screen.getByRole('button', { name: 'Upload video' }))
+    expect(await screen.findByText('Processing your video. This can take a few minutes.')).toBeInTheDocument()
+    expect(stubVideos()[0].communityId).toBe(POTTY)
+  })
+
+  it('picks the community it was opened from (?community=)', async () => {
+    await signInDemoAs('Mentor')
+    await joinSleep()
+    await stubCommunityApi.joinCommunity(POTTY)
+    renderApp(`/videos/upload?community=${POTTY}`)
+    expect(await screen.findByLabelText('Community')).toHaveDisplayValue('Potty Training')
+  })
+
+  it('says to join again if the uploader left the community in the meantime', async () => {
+    await signInDemoAs('Mentor')
+    await joinSleep()
+    const { user } = renderApp('/videos/upload')
+    await fillIn(user)
+    await stubCommunityApi.leaveCommunity(STUB_SLEEP_ID)
+    await user.click(screen.getByRole('button', { name: 'Upload video' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Join this community to share a video in it.')
+    expect(stubVideos()).toHaveLength(0)
+  })
+
+  it('is linked from a community page, for its members', async () => {
+    await signInDemoAs('Mentor')
+    await joinSleep()
+    renderApp(`/communities/${STUB_SLEEP_ID}`)
+    expect(await screen.findByRole('link', { name: 'Upload a video' })).toHaveAttribute('href', `/videos/upload?community=${STUB_SLEEP_ID}`)
   })
 })

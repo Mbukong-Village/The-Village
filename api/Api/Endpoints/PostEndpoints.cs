@@ -1,8 +1,11 @@
 using Api.Auth;
 using Api.Data.Entities;
+using Api.Images;
 using Api.Posting;
 using Api.Profiles;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
 
 namespace Api.Endpoints;
 
@@ -12,12 +15,17 @@ namespace Api.Endpoints;
 // the author's display name only: never an email, a real name, a user id or anything about children.
 public static class PostEndpoints
 {
-    public record PostRequest(string? Body, bool Confirmed = false);
+    // imageIds: pictures uploaded with POST /images, in order (4 on a post, 1 on a comment);
+    // childDeclaration: "any child shown is my own or I have permission", required with pictures.
+    // Editing changes the text only: pictures stay as they were.
+    public record PostRequest(string? Body, bool Confirmed = false, Guid[]? ImageIds = null, bool ChildDeclaration = false);
+
+    public record ReportRequest(string? Reason, string? Note = null);
 
     public record PostResponse(
         Guid Id, Guid CommunityId, PublicProfile Author, string Body, DateTimeOffset CreatedAt, DateTimeOffset? EditedAt,
         int LikeCount, int CommentCount, bool IsLiked, bool IsMine, bool IsPending, bool IsLocked,
-        bool IsRejected, string? RejectionReason, bool IsTeam);
+        bool IsRejected, string? RejectionReason, bool IsTeam, IReadOnlyList<ImageView> Images);
 
     public record FeedResponse(IReadOnlyList<PostResponse> Items, string? NextCursor);
 
@@ -37,12 +45,21 @@ public static class PostEndpoints
         posts.MapPost("/{postId:guid}/comments", AddComment);
         posts.MapPut("/{postId:guid}/like", Like).RequireRateLimiting(RateLimitSettings.Likes);
         posts.MapDelete("/{postId:guid}/like", Unlike).RequireRateLimiting(RateLimitSettings.Likes);
+        posts.MapPost("/{postId:guid}/report", (Guid postId, ReportRequest request, HttpContext ctx, UserManager<User> users, PostService service, CancellationToken ct) =>
+            Report(ReportTarget.Post, postId, request, ctx, users, service, ct));
 
         var comments = api.MapGroup("/comments").WithTags("Posts").RequireAuthorization(Policies.CommunityMember);
         comments.MapPut("/{commentId:guid}", EditComment);
         comments.MapDelete("/{commentId:guid}", DeleteComment);
         comments.MapPut("/{commentId:guid}/like", LikeComment).RequireRateLimiting(RateLimitSettings.Likes);
         comments.MapDelete("/{commentId:guid}/like", UnlikeComment).RequireRateLimiting(RateLimitSettings.Likes);
+        comments.MapPost("/{commentId:guid}/report", (Guid commentId, ReportRequest request, HttpContext ctx, UserManager<User> users, PostService service, CancellationToken ct) =>
+            Report(ReportTarget.Comment, commentId, request, ctx, users, service, ct));
+
+        // Pictures for posts and comments (SPEC.md "Pictures in posts and comments"): the body is the file
+        // itself, with its type as Content-Type (image/jpeg, image/png or image/webp). Not a form, so a
+        // page on another site can't send one without the CORS check.
+        api.MapPost("/images", UploadImage).WithTags("Posts").RequireAuthorization(Policies.CommunityMember);
 
         // House rules (SPEC.md Sprint 4): accepting the current version is needed before posting or commenting.
         var rules = api.MapGroup("/house-rules").WithTags("Posts").RequireAuthorization(Policies.CommunityMember);
@@ -52,6 +69,59 @@ public static class PostEndpoints
     }
 
     public record AcceptHouseRulesRequest(int Version);
+
+    // POST /posts/{id}/report, /comments/{id}/report { reason, note? }: 204; reporting twice changes nothing.
+    private static async Task<IResult> Report(
+        ReportTarget target, Guid id, ReportRequest request, HttpContext ctx, UserManager<User> users, PostService service, CancellationToken ct)
+    {
+        if (!Guid.TryParse(users.GetUserId(ctx.User), out var userId)) return TypedResults.Unauthorized();
+        var r = await service.ReportAsync(userId, target, id, request.Reason, request.Note, ct);
+        return r.Ok ? TypedResults.NoContent() : Problem(r, ctx);
+    }
+
+    // POST /images: 201 { id, width, height, url, thumbnailUrl, expiresAt }. The picture is cleaned
+    // (upright, no hidden details, resized) and kept for a day unless a post or comment uses it.
+    private static async Task<IResult> UploadImage(
+        HttpContext ctx, UserManager<User> users, PostService posts, ContentImageService images, IOptions<ImageSettings> settings, CancellationToken ct)
+    {
+        if (!Guid.TryParse(users.GetUserId(ctx.User), out var userId)) return TypedResults.Unauthorized();
+        var max = settings.Value.MaxBytes;
+        var type = ctx.Request.ContentType?.Split(';')[0].Trim();
+        if (ImageRules.CheckUpload(type, ctx.Request.ContentLength ?? 1, max) is { } early) return ImageProblem(early);
+        if (await posts.WriteAccessAsync(userId, ct) is { } refused) return Problem(new PostingResult<bool>(false, refused), ctx);
+
+        if (ctx.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = max + 1;
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        int read;
+        try
+        {
+            while ((read = await ctx.Request.Body.ReadAsync(chunk, ct)) > 0)
+            {
+                if (buffer.Length + read > max) return ImageProblem(ImageError.ImageTooLarge);
+                buffer.Write(chunk, 0, read);
+            }
+        }
+        catch (BadHttpRequestException) { return ImageProblem(ImageError.ImageTooLarge); }
+
+        var (image, error, retryAfter) = await images.UploadAsync(userId, buffer.ToArray(), ct);
+        if (retryAfter is { } wait) return Problem(new PostingResult<bool>(false, PostingError.RateLimited, RetryAfter: wait), ctx);
+        return image is null ? ImageProblem(error!.Value) : TypedResults.Created($"/api/v1/images/{image.Id}", image);
+    }
+
+    public static IResult ImageProblem(ImageError e)
+    {
+        var (status, detail) = e switch
+        {
+            ImageError.TypeNotAllowed => (StatusCodes.Status415UnsupportedMediaType, "Choose a JPEG, PNG or WebP picture."),
+            ImageError.ImageEmpty => (StatusCodes.Status400BadRequest, "That file is empty."),
+            ImageError.ImageTooLarge => (StatusCodes.Status413PayloadTooLarge, "Pictures can be up to 10 MB."),
+            ImageError.TooManyPixels => (StatusCodes.Status413PayloadTooLarge, "That picture is too big. Choose a smaller one."),
+            ImageError.NotAnImage => (StatusCodes.Status400BadRequest, "That file isn't a picture we can use."),
+            _ => (StatusCodes.Status503ServiceUnavailable, "Pictures can't be saved right now. Try again soon."),
+        };
+        return TypedResults.Problem(detail, statusCode: status, title: e.ToString());
+    }
 
     private static async Task<IResult> HouseRules(HttpContext ctx, UserManager<User> users, PostService service, CancellationToken ct)
     {
@@ -82,7 +152,7 @@ public static class PostEndpoints
         Guid communityId, PostRequest request, HttpContext ctx, UserManager<User> users, PostService service, CancellationToken ct)
     {
         if (!Guid.TryParse(users.GetUserId(ctx.User), out var userId)) return TypedResults.Unauthorized();
-        var r = await service.CreatePostAsync(userId, communityId, new PostInput(request.Body, request.Confirmed), ct);
+        var r = await service.CreatePostAsync(userId, communityId, new PostInput(request.Body, request.Confirmed, request.ImageIds, request.ChildDeclaration), ct);
         return r.Ok ? TypedResults.Created($"/api/v1/posts/{r.Value!.Id}", ToResponse(r.Value)) : Problem(r, ctx);
     }
 
@@ -125,7 +195,7 @@ public static class PostEndpoints
         Guid postId, PostRequest request, HttpContext ctx, UserManager<User> users, PostService service, CancellationToken ct)
     {
         if (!Guid.TryParse(users.GetUserId(ctx.User), out var userId)) return TypedResults.Unauthorized();
-        var r = await service.AddCommentAsync(userId, postId, new PostInput(request.Body, request.Confirmed), ct);
+        var r = await service.AddCommentAsync(userId, postId, new PostInput(request.Body, request.Confirmed, request.ImageIds, request.ChildDeclaration), ct);
         return r.Ok ? TypedResults.Created($"/api/v1/comments/{r.Value!.Id}", r.Value) : Problem(r, ctx);
     }
 
@@ -178,7 +248,7 @@ public static class PostEndpoints
 
     internal static PostResponse ToResponse(PostView p) => new(
         p.Id, p.CommunityId, p.Author, p.Body, p.CreatedAt, p.EditedAt, p.LikeCount, p.CommentCount, p.IsLiked, p.IsMine,
-        p.IsPending, p.IsLocked, p.IsRejected, p.RejectionReason, p.IsTeam);
+        p.IsPending, p.IsLocked, p.IsRejected, p.RejectionReason, p.IsTeam, p.Images ?? []);
 
     // One problem+json shape for every posting refusal: the title is the code (e.g. "NotAMember").
     // NotAMember adds communityId; PersonalDetailsWarning adds the kinds found ("PhoneNumber", ...).
@@ -200,7 +270,9 @@ public static class PostEndpoints
 
     public static int Status(PostingError e) => e switch
     {
-        PostingError.BodyEmpty or PostingError.BodyTooLong or PostingError.ReasonTooLong => StatusCodes.Status400BadRequest,
+        PostingError.BodyEmpty or PostingError.BodyTooLong or PostingError.ReasonTooLong or PostingError.TooManyImages
+            or PostingError.ImagesNotDeclared or PostingError.ImageNotAvailable or PostingError.ReportReasonInvalid
+            or PostingError.NoteTooLong => StatusCodes.Status400BadRequest,
         PostingError.CommunityNotFound or PostingError.PostNotFound or PostingError.CommentNotFound => StatusCodes.Status404NotFound,
         PostingError.ContentBlocked or PostingError.PersonalDetailsWarning => StatusCodes.Status422UnprocessableEntity,
         PostingError.PostLocked or PostingError.PostAwaitingReview or PostingError.HouseRulesOutdated or PostingError.PostRejected
@@ -233,9 +305,15 @@ public static class PostEndpoints
         PostingError.PostRejected => "This post wasn't approved by the moderators.",
         PostingError.NotAwaitingReview => "This post isn't waiting for review any more.",
         PostingError.ChangedDuringReview => "The writer changed this post while you were reviewing it. Look at the new version.",
-        PostingError.CannotReviewOwn => "You can't review your own post.",
+        PostingError.CannotReviewOwn => "You can't review your own post or comment.",
         PostingError.ReasonTooLong => "Keep the reason to 500 characters or fewer.",
         PostingError.RateLimited => "You've posted a lot in the last hour. Take a break and try again later.",
+        PostingError.TooManyImages => "That's too many pictures: up to 4 on a post and 1 on a comment.",
+        PostingError.ImagesNotDeclared => "Confirm that any child shown is your own or that you have permission to share them.",
+        PostingError.ImageNotAvailable => "One of the pictures can't be used. Add it again.",
+        PostingError.CannotReportOwn => "You can't report something you wrote.",
+        PostingError.ReportReasonInvalid => "Choose a reason for the report.",
+        PostingError.NoteTooLong => "Keep the note to 500 characters or fewer.",
         _ => "This can't be done.",
     };
 }

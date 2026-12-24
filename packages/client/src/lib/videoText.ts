@@ -55,7 +55,7 @@ export function videoError(err: unknown): string {
       case 'VideoEmpty': return fileProblemText('empty')
       case 'VideoTooLarge': return fileProblemText('tooLarge')
       case 'RightsNotConfirmed': return 'Confirm that you have the right to share this video.'
-      case 'NotACreator': return 'Only Mentors, Specialists and Admins can upload videos.'
+      case 'NotACreator': return "Only members of The Village's communities can upload videos."
       case 'AccountSuspended': return "Your account is suspended, so you can't upload right now."
       case 'EmailUnverified': return 'Verify your email address to upload videos.'
       case 'HouseRulesNotAccepted': return 'Read and accept the house rules before uploading. You can do that the first time you post in a community.'
@@ -63,6 +63,8 @@ export function videoError(err: unknown): string {
       case 'PersonalDetailsWarning': return `The title or description looks like it includes ${personalDetailsText(err.extras.personalDetails)}.`
       case 'RateLimited': return uploadLimitText(err.extras.retryAfterSeconds)
       case 'UploadNotReceived': return "We didn't receive your video. Try uploading it again."
+      case 'CommunityNotFound': return "That community isn't available any more. Choose another one."
+      case 'NotAMember': return 'Join this community to share a video in it.'
       case 'VideoNotFound': return "This video isn't available any more."
       case 'VideoServiceUnavailable': return "Video uploads aren't working right now. Try again later."
     }

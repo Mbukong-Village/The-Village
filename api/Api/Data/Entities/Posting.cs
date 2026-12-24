@@ -38,6 +38,8 @@ public class Post
     // once can't lose a count.
     public int LikeCount { get; set; }
     public int CommentCount { get; set; }
+    // Pictures attached when it was written (content_images); set once. A post with pictures may have no text.
+    public int ImageCount { get; set; }
 }
 
 public class PostComment
@@ -54,6 +56,42 @@ public class PostComment
     public DateTimeOffset? DeletedAt { get; set; }
     // Kept by EngagementService in the same statement that adds or removes a like.
     public int LikeCount { get; set; }
+    // A picture attached when it was written (at most 1); a comment with one may have no text.
+    public int ImageCount { get; set; }
+    // Review, as for posts: comments with a picture, or that screening flags, wait for a Moderator.
+    public DateTimeOffset? SubmittedAt { get; set; }
+    public bool FlaggedByScreening { get; set; }
+    public DateTimeOffset? ReviewedAt { get; set; }
+    public Guid? ReviewedById { get; set; }
+    public string? RejectionReason { get; set; }
+}
+
+/*
+ * A picture in a post or comment (SPEC.md "Pictures in posts and comments"). Its id is the stored
+ * picture's id (ImageService keys). Uploaded first, unattached; attached to one post or comment when
+ * that is written, with the writer's declaration that any child shown is their own or they have
+ * permission (DeclaredAt). RemovedAt: the stored copies are gone (deleted with its post or comment,
+ * or never attached); the row stays until its post or comment is purged.
+ */
+public class ContentImage
+{
+    public const int MaxPerPost = 4;
+    public const int MaxPerComment = 1;
+
+    public Guid Id { get; set; }
+    public Guid UploaderId { get; set; }
+    public Guid? PostId { get; set; }
+    public Guid? CommentId { get; set; }
+    public int Position { get; set; }
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public int ThumbnailWidth { get; set; }
+    public int ThumbnailHeight { get; set; }
+    public long Bytes { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? AttachedAt { get; set; }
+    public DateTimeOffset? DeclaredAt { get; set; }
+    public DateTimeOffset? RemovedAt { get; set; }
 }
 
 // One row per person and comment (primary key), as for posts.

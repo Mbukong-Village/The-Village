@@ -56,10 +56,22 @@ export function postError(err: unknown): string {
       case 'PostRejected': return "This post wasn't approved by the moderators."
       case 'CannotBlockTeam': return "Community Team posts can't be blocked. Report it if something is wrong."
       case 'NotModerator': return 'Only Moderators and Admins can do this.'
-      case 'CannotReviewOwn': return "You can't review your own post. Another moderator will."
-      case 'NotAwaitingReview': return 'Someone has already reviewed this post.'
-      case 'ChangedDuringReview': return 'The writer changed this post while you were reading it. Check the new version.'
+      case 'CannotReviewOwn': return "You can't review your own post or comment. Another moderator will."
+      case 'NotAwaitingReview': return 'Someone has already reviewed this.'
+      case 'ChangedDuringReview': return 'The writer changed this while you were reading it. Check the new version.'
       case 'ReasonTooLong': return 'Keep the reason to 500 characters or fewer.'
+      case 'TooManyImages': return "That's too many pictures: up to 4 on a post and 1 on a comment."
+      case 'ImagesNotDeclared': return 'Tick the box to confirm that any child shown is your own or that you have permission.'
+      case 'ImageNotAvailable': return "One of the pictures can't be used any more. Remove it and add it again."
+      case 'TypeNotAllowed': return 'Choose a JPEG, PNG or WebP picture.'
+      case 'ImageEmpty': return 'That file is empty.'
+      case 'ImageTooLarge': return 'Pictures can be up to 10 MB. Choose a smaller one.'
+      case 'TooManyPixels': return 'That picture is too big. Choose a smaller one.'
+      case 'NotAnImage': return "That file isn't a picture we can use."
+      case 'StoreUnavailable': return "Pictures can't be saved right now. Try again soon."
+      case 'network': return 'The upload stopped. Check your connection and try again.'
+      case 'cancelled': return 'The upload was cancelled.'
+      case 'CannotReportOwn': return "You can't report something you wrote."
     }
     if (err.status === 403) return "You can't do that here."
   }

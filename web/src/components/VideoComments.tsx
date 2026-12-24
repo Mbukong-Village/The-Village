@@ -19,12 +19,22 @@ export function VideoComments({ video, onClose, onAdded }: {
 
   useEffect(() => { close.current?.focus() }, [])
 
-  function onKeyDown(e: React.KeyboardEvent) {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose() }
-  }
+  // Escape closes the panel wherever focus is: sending a comment disables its button for a moment, and
+  // a disabled button loses focus, so a key handler on the panel itself would miss it. A dialog opened
+  // inside (the house rules, "Post anyway?") handles its own Escape first.
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      if ((e.target as Element | null)?.closest?.('[role=alertdialog]') || document.querySelector('[role=alertdialog]')) return
+      e.preventDefault()
+      onClose()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
 
   return (
-    <div className="overlay feed-sheet-overlay" onKeyDown={onKeyDown} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <div className="overlay feed-sheet-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className="feed-sheet" role="dialog" aria-modal="true" aria-labelledby="feed-sheet-title">
         <div className="feed-sheet-head">
           <h2 id="feed-sheet-title">{FEED_TEXT.commentsOn(video.title)}</h2>

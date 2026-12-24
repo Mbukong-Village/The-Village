@@ -3,10 +3,11 @@ import type { ModerationApi } from './moderationApi'
 import { stubDisplayNameOf, stubSignedInUser } from './stubAuthApi'
 import { stubCommunityAccess, stubCommunityName } from './stubCommunityApi'
 import {
-  ApiError, type Comment, type CommentLike, type CommentPage, type HouseRules, type Me, type Post, type PostLike,
-  type PostPage, type PostRequest, type ReportReason, type ReviewItem,
+  ApiError, type Comment, type CommentLike, type CommentPage, type CommentReviewItem, type HouseRules, type Me, type Post,
+  type PostImage, type PostLike, type PostPage, type PostRequest, type ReportReason, type ReviewItem,
 } from './types'
 import { COMMENT_MAX, POST_MAX, cleanText, screen, textProblem } from '../lib/postRules'
+import { COMMENT_IMAGES_MAX, POST_IMAGES_MAX, imageFileProblem } from '../lib/imageRules'
 import { stubDelay, stubStorage } from './stubStorage'
 
 /*
@@ -31,6 +32,9 @@ import { stubDelay, stubStorage } from './stubStorage'
  * Sleep starts with 23 posts from made-up members so "Load more" shows. Its newest post has 55
  * comments (so "Load more comments" shows) and its fifth is locked. Other communities start empty.
  * Comment likes aren't in the API yet: CommentAwaitingReview is the code it should use.
+ * Pictures (as the API's ContentImageService): uploadImage checks the type and size and keeps a made-up
+ * picture; a post takes 4 and a comment 1, with childDeclaration, only the writer's own unused uploads;
+ * anything with a picture waits for review. stubImageControls makes the next upload fail.
  */
 
 interface StubPost {
@@ -49,6 +53,7 @@ interface StubPost {
   rejectionReason?: string | null
   submittedAt?: string | null // when it last went into review
   team?: boolean // written as the Community Team (authorId STUB_TEAM_ID)
+  imageIds?: string[]
 }
 
 interface StubComment {
@@ -61,6 +66,18 @@ interface StubComment {
   deletedAt: string | null
   pending: boolean
   likeCount: number
+  rejected?: boolean
+  rejectionReason?: string | null
+  submittedAt?: string | null
+  flagged?: boolean
+  imageIds?: string[]
+}
+
+interface StubImage {
+  id: string
+  uploaderId: string
+  used: boolean
+  removed: boolean
 }
 
 export interface StubReport {
@@ -78,9 +95,10 @@ interface StubDb {
   blocks: [blocker: string, blocked: string][]
   accepted: Record<string, number> // userId → house rules version
   reports: StubReport[]
+  images: StubImage[]
 }
 
-const KEY = 'village.stub-posts-v3'
+const KEY = 'village.stub-posts-v4'
 const DELAY_MS = stubDelay(400)
 const PAGE_SIZE = 20
 const COMMENTS_PAGE_SIZE = 50
@@ -95,10 +113,10 @@ export const STUB_LOCKED_POST_ID = 'stub-post-sleep-04'
 const STUB_TEAM_ID = 'stub-team'
 
 export const STUB_HOUSE_RULES = {
-  version: 1,
-  // The same text as the API's seed (api/Api/Data/RulesSeed.cs).
-  text: "The Village house rules\n\n1. Be kind. Disagree with ideas, never with people. No bullying, shaming or name-calling.\n2. Keep children safe and private. Don't share a child's full name, school, address, photos or anything else that could identify them, whether they're yours or someone else's.\n3. Keep it about parenting and family life. No selling, advertising or spam.\n4. Share experience, not diagnoses. Tips from other parents don't replace advice from a doctor, health visitor or other professional. In an emergency, call your local emergency number.\n5. Respect privacy. What people share here stays here: don't screenshot it or post it elsewhere.\n6. Report, don't retaliate. If something doesn't feel right, use Report and our moderators will look at it.\n\nBreaking these rules can mean your posts are removed or your account is suspended.",
-  publishedAt: '2026-12-09T00:00:00+00:00',
+  version: 2,
+  // The same text as the API's current version (api/Api/Data/RulesSeed.cs HouseRules).
+  text: "The Village house rules\n\n1. Be kind. Disagree with ideas, never with people. No bullying, shaming or name-calling.\n2. Keep children safe and private. Share a picture of a child only if they're your own or you have their parent's permission, and tick the box that says so; a moderator checks every picture before anyone else sees it. Never share a child's full name, school, address or anything else that shows who they are or where to find them, in words or in a picture (a school badge, a street sign, a house number).\n3. Keep it about parenting and family life. No selling, advertising or spam.\n4. Share experience, not diagnoses. Tips from other parents don't replace advice from a doctor, health visitor or other professional. In an emergency, call your local emergency number.\n5. Respect privacy. What people share here stays here: don't screenshot it or post it elsewhere.\n6. Report, don't retaliate. If something doesn't feel right, use Report and our moderators will look at it.\n\nBreaking these rules can mean your posts are removed or your account is suspended.",
+  publishedAt: '2026-12-24T00:00:00+00:00',
 }
 
 // Made-up members of Sleep (not stub accounts, so their posts are never "mine").
@@ -145,7 +163,7 @@ function seed(): Pick<StubDb, 'posts' | 'comments'> {
 function load(): StubDb {
   const raw = stubStorage().getItem(KEY)
   if (raw) return JSON.parse(raw) as StubDb
-  const db: StubDb = { ...seed(), likes: [], blocks: [], accepted: {}, reports: [] }
+  const db: StubDb = { ...seed(), likes: [], blocks: [], accepted: {}, reports: [], images: [] }
   save(db)
   return db
 }
@@ -216,9 +234,10 @@ function readableComment(db: StubDb, user: Me, id: string): { comment: StubComme
   }
 }
 
-// Cleans and screens; returns the text to save and whether it waits for review.
-function prepare(request: PostRequest, max: number): { body: string; pending: boolean } {
+// Cleans and screens; returns the text to save and whether it waits for review. Text is optional with pictures.
+function prepare(request: PostRequest, max: number, hasImages = false): { body: string; pending: boolean; flagged: boolean } {
   const body = cleanText(request.body ?? '')
+  if (body === '' && hasImages) return { body, pending: false, flagged: false }
   const issue = textProblem(body, max)
   if (issue === 'BodyEmpty') throw problem(400, 'BodyEmpty', 'Write something first.')
   if (issue === 'BodyTooLong') throw problem(400, 'BodyTooLong', "That's too long. Shorten it and try again.")
@@ -227,7 +246,37 @@ function prepare(request: PostRequest, max: number): { body: string; pending: bo
   if (personalDetails.length > 0 && !request.confirmed)
     throw problem(422, 'PersonalDetailsWarning',
       'This looks like it includes personal details (a phone number, email or address). Post it anyway?', { personalDetails })
-  return { body, pending: verdict === 'flagged' }
+  return { body, pending: verdict === 'flagged', flagged: verdict === 'flagged' }
+}
+
+// The writer's own unused uploads, each once; checked before anything is saved.
+function claimImages(db: StubDb, user: Me, request: PostRequest, max: number): string[] {
+  const ids = request.imageIds ?? []
+  if (ids.length > max) throw problem(400, 'TooManyImages', "That's too many pictures: up to 4 on a post and 1 on a comment.")
+  if (ids.length > 0 && !request.childDeclaration)
+    throw problem(400, 'ImagesNotDeclared', 'Confirm that any child shown is your own or that you have permission to share them.')
+  const images = ids.map((id) => db.images.find((i) => i.id === id && i.uploaderId === user.id && !i.used && !i.removed))
+  if (new Set(ids).size !== ids.length || images.some((i) => !i))
+    throw problem(400, 'ImageNotAvailable', "One of the pictures can't be used. Add it again.")
+  for (const image of images) image!.used = true
+  return ids
+}
+
+const stubImage = (id: string): PostImage => ({
+  id, width: 800, height: 600, url: `https://images.stub.test/${id}.jpg`, thumbnailUrl: `https://images.stub.test/${id}-thumb.jpg`,
+  expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+})
+const imagesOf = (db: StubDb, ids: string[] | undefined) =>
+  (ids ?? []).filter((id) => !db.images.find((i) => i.id === id)?.removed).map(stubImage)
+const removeImages = (db: StubDb, ids: string[] | undefined) => {
+  for (const image of db.images) if (ids?.includes(image.id)) image.removed = true
+}
+
+let nextUploadFailure: ApiError | undefined
+/** For tests: make the next uploadImage fail with this code (e.g. 'StoreUnavailable', 'NotAnImage'). */
+export const stubImageControls = {
+  failNextUpload(code: string, status = 400) { nextUploadFailure = new ApiError(status, code) },
+  reset() { nextUploadFailure = undefined },
 }
 
 // 429 with retryAfterSeconds once `limit` items were written in the last hour.
@@ -255,12 +304,15 @@ const toPost = (db: StubDb, p: StubPost, userId: string): Post => ({
   isLiked: db.likes.includes(likeKey(userId, 'post', p.id)), isMine: p.authorId === userId, isPending: p.pending,
   isLocked: p.locked, isRejected: !!p.rejected,
   rejectionReason: p.rejected && p.authorId === userId ? (p.rejectionReason ?? null) : null, isTeam: !!p.team,
+  images: imagesOf(db, p.imageIds),
 })
 
 const toComment = (db: StubDb, c: StubComment, userId: string): Comment => ({
   id: c.id, postId: c.postId, author: { displayName: displayName(c.authorId) }, body: c.body,
   createdAt: c.createdAt, editedAt: c.editedAt, likeCount: c.likeCount,
   isLiked: db.likes.includes(likeKey(userId, 'comment', c.id)), isMine: c.authorId === userId, isPending: c.pending,
+  isRejected: !!c.rejected, rejectionReason: c.rejected && c.authorId === userId ? (c.rejectionReason ?? null) : null,
+  images: imagesOf(db, c.imageIds),
 })
 
 const newest = (a: StubPost, b: StubPost) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)
@@ -340,12 +392,15 @@ export const stubPostApi: PostApi = {
     const { archived } = readAccess(communityId)
     const db = load()
     writeCheck(user, db, archived)
-    const { body, pending } = prepare(request, POST_MAX)
+    const count = request.imageIds?.length ?? 0
+    const prepared = prepare(request, POST_MAX, count > 0)
     hourlyLimit(db.posts.filter((p) => p.authorId === user.id).map((p) => p.createdAt), POSTS_PER_HOUR)
+    const imageIds = claimImages(db, user, request, POST_IMAGES_MAX)
+    const pending = prepared.pending || imageIds.length > 0 // every picture is checked
     const now = new Date().toISOString()
     const post: StubPost = {
-      id: crypto.randomUUID(), communityId, authorId: user.id, body, createdAt: now, editedAt: null,
-      deletedAt: null, pending, likeCount: 0, commentCount: 0, locked: false, submittedAt: pending ? now : null,
+      id: crypto.randomUUID(), communityId, authorId: user.id, body: prepared.body, createdAt: now, editedAt: null,
+      deletedAt: null, pending, likeCount: 0, commentCount: 0, locked: false, submittedAt: pending ? now : null, imageIds,
     }
     db.posts.push(post)
     save(db)
@@ -359,7 +414,7 @@ export const stubPostApi: PostApi = {
     const { post, archived } = readable(db, user, id)
     if (post.authorId !== user.id) throw notAuthor()
     writeCheck(user, db, archived)
-    const { body, pending } = prepare(request, POST_MAX)
+    const { body, pending } = prepare(request, POST_MAX, (post.imageIds?.length ?? 0) > 0)
     // An edit can't take a post out of review; editing a rejected one sends it back for review.
     const toReview = post.pending || pending || !!post.rejected
     post.body = body
@@ -380,6 +435,7 @@ export const stubPostApi: PostApi = {
       throw notAuthor()
     }
     post.deletedAt = new Date().toISOString()
+    removeImages(db, [...(post.imageIds ?? []), ...db.comments.filter((c) => c.postId === id).flatMap((c) => c.imageIds ?? [])])
     save(db)
   },
 
@@ -418,11 +474,15 @@ export const stubPostApi: PostApi = {
     if (post.locked) throw problem(409, 'PostLocked', "This post is locked, so it can't take new comments.")
     if (post.pending) throw problem(409, 'PostAwaitingReview', "This post is waiting for review, so it can't take comments yet.")
     if (post.rejected) throw postRejected()
-    const { body, pending } = prepare(request, COMMENT_MAX)
+    const count = request.imageIds?.length ?? 0
+    const prepared = prepare(request, COMMENT_MAX, count > 0)
     hourlyLimit(db.comments.filter((c) => c.authorId === user.id).map((c) => c.createdAt), COMMENTS_PER_HOUR)
+    const imageIds = claimImages(db, user, request, COMMENT_IMAGES_MAX)
+    const pending = prepared.pending || imageIds.length > 0
+    const now = new Date().toISOString()
     const comment: StubComment = {
-      id: crypto.randomUUID(), postId, authorId: user.id, body, createdAt: new Date().toISOString(), editedAt: null,
-      deletedAt: null, pending, likeCount: 0,
+      id: crypto.randomUUID(), postId, authorId: user.id, body: prepared.body, createdAt: now, editedAt: null,
+      deletedAt: null, pending, likeCount: 0, submittedAt: pending ? now : null, flagged: prepared.flagged, imageIds,
     }
     db.comments.push(comment)
     if (!pending) post.commentCount += 1
@@ -437,11 +497,13 @@ export const stubPostApi: PostApi = {
     const { comment, post, archived } = readableComment(db, user, id)
     if (comment.authorId !== user.id) throw notAuthor()
     writeCheck(user, db, archived)
-    const { body, pending } = prepare(request, COMMENT_MAX)
-    if (!comment.pending && pending) post.commentCount -= 1 // flagged on edit: out of the count until approved
+    const { body, pending, flagged } = prepare(request, COMMENT_MAX, (comment.imageIds?.length ?? 0) > 0)
+    if (!comment.pending && !comment.rejected && pending) post.commentCount -= 1 // flagged on edit: out of the count until approved
     comment.body = body
-    comment.pending = comment.pending || pending
     comment.editedAt = new Date().toISOString()
+    // Editing a rejected comment sends it back for review, as for posts.
+    if (pending || comment.rejected || comment.pending)
+      Object.assign(comment, { pending: true, rejected: false, rejectionReason: null, submittedAt: comment.editedAt, flagged })
     save(db)
     return toComment(db, comment, user.id)
   },
@@ -457,8 +519,9 @@ export const stubPostApi: PostApi = {
       throw notAuthor()
     }
     comment.deletedAt = new Date().toISOString()
+    removeImages(db, comment.imageIds)
     const post = db.posts.find((p) => p.id === comment.postId)
-    if (post && !comment.pending) post.commentCount -= 1
+    if (post && !comment.pending && !comment.rejected) post.commentCount -= 1
     save(db)
   },
 
@@ -480,6 +543,30 @@ export const stubPostApi: PostApi = {
     const user = me()
     const db = load()
     block(db, user, readableComment(db, user, commentId).comment.authorId)
+  },
+
+  async uploadImage(file: File, onProgress?: (sent: number, total: number) => void, signal?: AbortSignal): Promise<PostImage> {
+    if (signal?.aborted) throw new ApiError(0, 'cancelled')
+    onProgress?.(0, file.size)
+    await wait()
+    if (signal?.aborted) throw new ApiError(0, 'cancelled')
+    const user = me()
+    const db = load()
+    writeCheck(user, db, false)
+    const issue = imageFileProblem(file)
+    if (issue === 'TypeNotAllowed') throw problem(415, issue, 'Choose a JPEG, PNG or WebP picture.')
+    if (issue === 'ImageEmpty') throw problem(400, issue, 'That file is empty.')
+    if (issue === 'ImageTooLarge') throw problem(413, issue, 'Pictures can be up to 10 MB.')
+    if (nextUploadFailure) {
+      const failure = nextUploadFailure
+      nextUploadFailure = undefined
+      throw failure
+    }
+    const image: StubImage = { id: crypto.randomUUID(), uploaderId: user.id, used: false, removed: false }
+    db.images.push(image)
+    save(db)
+    onProgress?.(file.size, file.size)
+    return stubImage(image.id)
   },
 
   async houseRules(): Promise<HouseRules> {
@@ -529,6 +616,29 @@ async function decide(id: string, submittedAt: string, decision: 'published' | '
   return { postId: id, status: decision }
 }
 
+async function decideComment(id: string, submittedAt: string, decision: 'published' | 'rejected', reason?: string) {
+  await wait()
+  const user = me()
+  if (!isModerator(user)) throw notModerator()
+  const cleaned = reason?.trim() || null
+  if (decision === 'rejected' && cleaned && cleaned.length > 500)
+    throw problem(400, 'ReasonTooLong', 'Keep the reason to 500 characters or fewer.')
+  const db = load()
+  const comment = db.comments.find((c) => c.id === id)
+  if (!comment || comment.deletedAt) throw commentNotFound()
+  if (comment.authorId === user.id) throw problem(403, 'CannotReviewOwn', "You can't review your own post or comment.")
+  if (!comment.pending) throw problem(409, 'NotAwaitingReview', "This post isn't waiting for review any more.")
+  if (comment.submittedAt !== submittedAt)
+    throw problem(409, 'ChangedDuringReview', 'The writer changed this post while you were reviewing it. Look at the new version.')
+  Object.assign(comment, decision === 'published'
+    ? { pending: false, rejected: false, rejectionReason: null }
+    : { pending: false, rejected: true, rejectionReason: cleaned })
+  const post = db.posts.find((p) => p.id === comment.postId)
+  if (post && decision === 'published') post.commentCount += 1
+  save(db)
+  return { commentId: id, status: decision }
+}
+
 export const stubModerationApi: ModerationApi = {
   async reviewQueue(cursor?: string | null) {
     await wait()
@@ -541,13 +651,36 @@ export const stubModerationApi: ModerationApi = {
     const items = page.map((p): ReviewItem => ({
       id: p.id, communityId: p.communityId, communityName: stubCommunityName(p.communityId) ?? 'Community',
       author: { displayName: displayName(p.authorId) }, body: p.body, createdAt: p.createdAt, editedAt: p.editedAt,
-      submittedAt: p.submittedAt!, flaggedByScreening: true,
+      submittedAt: p.submittedAt!, flaggedByScreening: (p.imageIds?.length ?? 0) === 0, images: imagesOf(db, p.imageIds),
     }))
     return { items, nextCursor: next }
   },
 
   approvePost: (id: string, submittedAt: string) => decide(id, submittedAt, 'published'),
   rejectPost: (id: string, submittedAt: string, reason?: string) => decide(id, submittedAt, 'rejected', reason),
+
+  async commentReviewQueue(cursor?: string | null) {
+    await wait()
+    const user = me()
+    if (!isModerator(user)) throw notModerator()
+    const db = load()
+    const all = db.comments.filter((c) => c.pending && !c.deletedAt && c.submittedAt
+      && !db.posts.find((p) => p.id === c.postId)?.deletedAt)
+      .sort((a, b) => a.submittedAt!.localeCompare(b.submittedAt!) || a.id.localeCompare(b.id))
+    const { page, next } = pageOf(all, cursor, PAGE_SIZE)
+    const items = page.map((c): CommentReviewItem => {
+      const post = db.posts.find((p) => p.id === c.postId)!
+      return {
+        id: c.id, postId: c.postId, communityId: post.communityId, communityName: stubCommunityName(post.communityId) ?? 'Community',
+        author: { displayName: displayName(c.authorId) }, body: c.body, postBody: post.body, createdAt: c.createdAt,
+        editedAt: c.editedAt, submittedAt: c.submittedAt!, flaggedByScreening: !!c.flagged, images: imagesOf(db, c.imageIds),
+      }
+    })
+    return { items, nextCursor: next }
+  },
+
+  approveComment: (id: string, submittedAt: string) => decideComment(id, submittedAt, 'published'),
+  rejectComment: (id: string, submittedAt: string, reason?: string) => decideComment(id, submittedAt, 'rejected', reason),
 
   async publishTeamPost(communityId: string, text: string) {
     await wait()

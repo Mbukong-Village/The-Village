@@ -41,6 +41,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Admin:Emails:0", AdminEmail);
         // appsettings.Development.json plays a public test stream for every fake video: tests check signed links.
         builder.UseSetting("Video:FakeSampleStreamUrl", "");
+        builder.UseSetting("Video:FakeUploadUrl", ""); // tests drive the fake provider directly (FakeTusUploadTests turns it on)
+        builder.UseSetting("Images:Store", "Fake");
         builder.UseSetting("Cors:AllowedOrigins:0", WebOrigin);
         // Every test request comes from the same (unknown) IP, so lift the limits; RateLimitTests lowers them again.
         builder.UseSetting("RateLimits:LoginPerMinute", "100000");
@@ -51,6 +53,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("RateLimits:CommentsPerHour", "100000");
         builder.UseSetting("RateLimits:LikesPerHour", "100000");
         builder.UseSetting("RateLimits:VideoUploadsPerDay", "100000");
+        builder.UseSetting("RateLimits:ImageUploadsPerHour", "100000");
         builder.UseSetting("RateLimits:PinSetsPerHour", "100000");
         // Tests send the video "processing finished" callbacks themselves.
         // Tests run the cohort job themselves.

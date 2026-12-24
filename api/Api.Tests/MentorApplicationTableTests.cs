@@ -31,11 +31,27 @@ public class MentorApplicationTableTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task TheHouseRules_AreSeededAtVersion1_WithTheWrittenText()
+    public async Task TheHouseRules_KeepVersion1AsPublished_AndVersion2IsCurrent()
     {
         var first = await t.Db(db => db.HouseRules.SingleAsync(h => h.Version == 1));
-        Assert.Equal(RulesSeed.HouseRules, first.Text);
-        Assert.DoesNotContain(JourneySeed.Marker, first.Text);
+        Assert.Equal(RulesSeed.HouseRulesV1, first.Text);
+        var current = await t.Db(db => db.HouseRules.OrderByDescending(h => h.Version).FirstAsync());
+        Assert.Equal((2, RulesSeed.HouseRules), (current.Version, current.Text));
+        Assert.DoesNotContain(JourneySeed.Marker, current.Text);
+    }
+
+    [Fact]
+    public void Version2_ChangesOnlyRule2_ToAllowDeclaredPicturesOfChildren()
+    {
+        string[] Lines(string text) => text.Split('\n');
+        var changed = Lines(RulesSeed.HouseRulesV1).Zip(Lines(RulesSeed.HouseRules)).Where(p => p.First != p.Second).ToList();
+        var (before, after) = Assert.Single(changed);
+        Assert.StartsWith("2. Keep children safe and private.", before);
+        Assert.Contains("photos", before);
+        Assert.Contains("your own or you have their parent's permission", after);
+        Assert.Contains("tick the box", after);
+        Assert.Contains("moderator checks every picture", after);
+        Assert.Contains("full name, school, address", after);
     }
 
     [Fact]

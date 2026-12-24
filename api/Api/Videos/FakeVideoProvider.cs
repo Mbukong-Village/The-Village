@@ -27,6 +27,10 @@ public class FakeVideoProvider(TimeProvider time) : IVideoProvider
     // stream instead of a signed fake one, so the web player has something to play.
     public Uri? SampleStream { get; init; }
 
+    // When set (Video:FakeUploadUrl, development only), uploads go to the API's own tus stand-in
+    // (FakeTusEndpoints) instead of an address that doesn't exist, so a real browser can upload.
+    public Uri? UploadEndpoint { get; init; }
+
     // Makes the next call fail as if the provider couldn't be reached (once).
     public bool FailNextCall { get; set; }
 
@@ -36,7 +40,7 @@ public class FakeVideoProvider(TimeProvider time) : IVideoProvider
         var id = Guid.NewGuid().ToString();
         _videos[id] = new ProviderVideo(id, ProviderState.AwaitingUpload);
         var expires = request.ExpiresAt.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
-        return Task.FromResult(new ProviderUpload(id, new Uri($"https://{Host}/tusupload"), "tus", new Dictionary<string, string>
+        return Task.FromResult(new ProviderUpload(id, UploadEndpoint ?? new Uri($"https://{Host}/tusupload"), "tus", new Dictionary<string, string>
         {
             ["AuthorizationSignature"] = Sign($"upload.{id}.{expires}"),
             ["AuthorizationExpire"] = expires,
@@ -61,6 +65,18 @@ public class FakeVideoProvider(TimeProvider time) : IVideoProvider
         return new SignedPlayback(SampleStream ?? new Uri(prefix + "playlist.m3u8" + query),
             thumbnailFileName is null ? null : new Uri(prefix + Uri.EscapeDataString(thumbnailFileName) + query), expiresAt);
     }
+
+    // True when upload headers were signed by this provider for this video and haven't expired.
+    public bool IsValidUpload(string? videoId, string? expires, string? signature)
+    {
+        if (videoId is null || expires is null || signature is null
+            || !long.TryParse(expires, NumberStyles.None, CultureInfo.InvariantCulture, out var exp)) return false;
+        return CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(signature), Encoding.ASCII.GetBytes(Sign($"upload.{videoId}.{expires}")))
+            && time.GetUtcNow().ToUnixTimeSeconds() <= exp;
+    }
+
+    // The provider's own state for a video, without the "fail next call" switch.
+    public ProviderState StateOf(string id) => _videos.TryGetValue(id, out var v) ? v.State : ProviderState.NotFound;
 
     // True when a playback address was signed by this provider and hasn't expired.
     public bool IsValidPlayback(Uri url)

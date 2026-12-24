@@ -1,14 +1,18 @@
-import { useId, useRef, useState } from 'react'
+import { useCallback, useId, useRef, useState } from 'react'
 import { postApi } from '../api/postApi'
 import { ApiError, type Comment, type HouseRules, type Post, type PostRequest } from '@village/client/api/types'
 import { COMMENT_MAX, POST_MAX, cleanText, textLength, textProblem } from '@village/client/lib/postRules'
+import { COMMENT_IMAGES_MAX, POST_IMAGES_MAX } from '@village/client/lib/imageRules'
 import { counterText, personalDetailsText, postError } from '@village/client/lib/postText'
 import { Alert } from './Alert'
 import { Button } from './Button'
 import { ConfirmDialog } from './ConfirmDialog'
+import { PhotoPicker } from './PhotoPicker'
+import { photoIds, photosReady, type Photo } from '../lib/photos'
 
 // Text the server refused stays put, so nothing the writer typed is lost.
 const FIELD_CODES = new Set(['BodyEmpty', 'BodyTooLong', 'ContentBlocked'])
+const PHOTO_CODES = new Set(['TooManyImages', 'ImageNotAvailable'])
 
 interface TextComposerProps<T extends { isPending: boolean }> {
   noun: 'post' | 'comment'
@@ -28,6 +32,10 @@ interface TextComposerProps<T extends { isPending: boolean }> {
   doneText: (saved: T) => string
   onSaved: (saved: T) => void
   onCancel?: () => void
+  /** New posts and comments: how many photos can be added (0: none, as when editing). */
+  maxImages?: number
+  /** Editing something that has pictures: the text may be left empty. */
+  hasImages?: boolean
 }
 
 /*
@@ -36,10 +44,11 @@ interface TextComposerProps<T extends { isPending: boolean }> {
  * - personal details found → "Post anyway?" (sent again with confirmed: true);
  * - house rules not yet accepted (or changed) → the rules with "I agree", then sent again;
  * - flagged for review → saved, and the writer is told only they can see it for now.
+ * With photos the text is optional, the declaration box must be ticked, and it always waits for review.
  */
 export function TextComposer<T extends { isPending: boolean }>(props: TextComposerProps<T>) {
   const { noun, label, formLabel, placeholder, max, initial = '', rows, submitLabel, busyLabel, communityName,
-    clearOnSave, save, doneText, onSaved, onCancel } = props
+    clearOnSave, save, doneText, onSaved, onCancel, maxImages = 0, hasImages = false } = props
   const id = useId()
   const box = useRef<HTMLTextAreaElement>(null)
   const [body, setBody] = useState(initial)
@@ -50,6 +59,15 @@ export function TextComposer<T extends { isPending: boolean }>(props: TextCompos
   const [details, setDetails] = useState<unknown>() // set: asking "Post anyway?"
   const [rules, setRules] = useState<HouseRules>() // set: asking to agree to the house rules
   const [agreeing, setAgreeing] = useState(false)
+  const [photos, setPhotos] = useState<Photo[]>([])
+  const [declared, setDeclared] = useState(false)
+  const [declarationError, setDeclarationError] = useState<string>()
+  // Photo uploads waiting for the house rules to be agreed to.
+  const waitingForRules = useRef<(() => void)[]>([])
+  const needsRules = useCallback((retry: () => void) => {
+    waitingForRules.current.push(retry)
+    postApi.houseRules().then(setRules, (e: unknown) => setFormError(`We couldn't load the house rules. ${postError(e)}`))
+  }, [])
 
   const length = textLength(cleanText(body))
   const over = length > max
@@ -58,17 +76,35 @@ export function TextComposer<T extends { isPending: boolean }>(props: TextCompos
     setFieldError(undefined)
     setFormError(undefined)
     setDone(undefined)
+    setDeclarationError(undefined)
+    const withPictures = photos.length > 0 || hasImages
     const problem = textProblem(cleanText(body), max)
-    if (problem) {
+    if (problem && !(problem === 'BodyEmpty' && withPictures)) {
       setFieldError(postError(new ApiError(400, problem)))
       box.current?.focus()
       return
     }
+    if (!photosReady(photos)) {
+      setFormError(photos.some((p) => p.error)
+        ? "Remove the photos that couldn't be added, then try again."
+        : 'Wait for your photos to finish uploading.')
+      return
+    }
+    if (photos.length > 0 && !declared) {
+      setDeclarationError(postError(new ApiError(400, 'ImagesNotDeclared')))
+      return
+    }
     setBusy(true)
     try {
-      const saved = await save({ body, confirmed })
+      const saved = await save(photos.length > 0
+        ? { body, confirmed, imageIds: photoIds(photos), childDeclaration: declared }
+        : { body, confirmed })
       setDetails(undefined)
-      if (clearOnSave) setBody('')
+      if (clearOnSave) {
+        setBody('')
+        setPhotos([])
+        setDeclared(false)
+      }
       setDone(doneText(saved))
       onSaved(saved)
     } catch (err) {
@@ -89,6 +125,10 @@ export function TextComposer<T extends { isPending: boolean }>(props: TextCompos
       } catch (e) {
         setFormError(`We couldn't load the house rules. ${postError(e)}`)
       }
+    } else if (code === 'ImagesNotDeclared') {
+      setDeclarationError(postError(err))
+    } else if (code && PHOTO_CODES.has(code)) {
+      setFormError(postError(err))
     } else if (code && FIELD_CODES.has(code)) {
       setFieldError(postError(err))
       box.current?.focus()
@@ -103,7 +143,11 @@ export function TextComposer<T extends { isPending: boolean }>(props: TextCompos
     try {
       await postApi.acceptHouseRules(rules.version)
       setRules(undefined)
-      await send()
+      const retries = waitingForRules.current
+      waitingForRules.current = []
+      // Opened by a photo: finish its upload; the writer posts when they're ready.
+      if (retries.length) retries.forEach((retry) => retry())
+      else await send()
     } catch (err) {
       if (err instanceof ApiError && err.title === 'HouseRulesOutdated') {
         // They changed while the dialog was open: show the new ones.
@@ -133,6 +177,11 @@ export function TextComposer<T extends { isPending: boolean }>(props: TextCompos
         </div>
       </div>
       <p className="muted">Plain text only: links show as text.</p>
+      {maxImages > 0 && (
+        <PhotoPicker photos={photos} setPhotos={setPhotos} max={maxImages} declared={declared}
+          setDeclared={(d) => { setDeclared(d); setDeclarationError(undefined) }} declarationError={declarationError} disabled={busy}
+          onNeedsRules={needsRules} />
+      )}
       {formError && <Alert kind="error">{formError}</Alert>}
       {done && <Alert kind="success">{done}</Alert>}
       <div className="composer-actions">
@@ -151,7 +200,14 @@ export function TextComposer<T extends { isPending: boolean }>(props: TextCompos
 
       {rules && (
         <ConfirmDialog title="House rules" confirmLabel="I agree" busyLabel="Saving…" cancelLabel="Not now"
-          confirmVariant="primary" busy={agreeing} onCancel={() => setRules(undefined)} onConfirm={() => void agree()}>
+          confirmVariant="primary" busy={agreeing} onConfirm={() => void agree()}
+          onCancel={() => {
+            setRules(undefined)
+            if (waitingForRules.current.length) {
+              waitingForRules.current = []
+              setPhotos((list) => list.map((p) => (p.image || p.error ? p : { ...p, error: 'Agree to the house rules to add photos.' })))
+            }
+          }}>
           <p>Before you {noun === 'post' ? 'post' : 'comment'}, please read and agree to the house rules.</p>
           <div className="house-rules">{rules.text}</div>
         </ConfirmDialog>
@@ -162,7 +218,7 @@ export function TextComposer<T extends { isPending: boolean }>(props: TextCompos
 
 const REVIEW = 'Until then, only you can see it.'
 
-/** Write a post (1–2000 characters), or edit your own. */
+/** Write a post (up to 2000 characters, and up to 4 photos), or edit your own (text only). */
 export function PostComposer({ communityId, communityName, editing, onSaved, onCancel }: {
   communityId: string
   communityName: string
@@ -177,6 +233,7 @@ export function PostComposer({ communityId, communityName, editing, onSaved, onC
       formLabel={editing ? undefined : `Write a post in ${communityName}`}
       placeholder={editing ? undefined : `Share something with ${communityName}`}
       initial={editing?.body} rows={editing ? 4 : 3} clearOnSave={!editing}
+      maxImages={editing ? 0 : POST_IMAGES_MAX} hasImages={(editing?.images.length ?? 0) > 0}
       submitLabel={editing ? 'Save' : 'Post'} busyLabel={editing ? 'Saving…' : 'Posting…'}
       save={(r) => (editing ? postApi.editPost(editing.id, r) : postApi.createPost(communityId, r))}
       doneText={(p) => (p.isPending
@@ -185,7 +242,7 @@ export function PostComposer({ communityId, communityName, editing, onSaved, onC
   )
 }
 
-/** Comment on a post (1–1000 characters), or edit your own comment. */
+/** Comment on a post (up to 1000 characters, and 1 photo), or edit your own comment (text only). */
 export function CommentComposer({ postId, communityName, editing, onSaved, onCancel }: {
   postId: string
   communityName: string
@@ -197,6 +254,7 @@ export function CommentComposer({ postId, communityName, editing, onSaved, onCan
     <TextComposer<Comment> noun="comment" max={COMMENT_MAX} communityName={communityName} onSaved={onSaved} onCancel={onCancel}
       label={editing ? 'Edit your comment' : 'Write a comment'}
       initial={editing?.body} rows={editing ? 3 : 2} clearOnSave={!editing}
+      maxImages={editing ? 0 : COMMENT_IMAGES_MAX} hasImages={(editing?.images.length ?? 0) > 0}
       submitLabel={editing ? 'Save' : 'Comment'} busyLabel={editing ? 'Saving…' : 'Sending…'}
       save={(r) => (editing ? postApi.editComment(editing.id, r) : postApi.addComment(postId, r))}
       doneText={(c) => (c.isPending

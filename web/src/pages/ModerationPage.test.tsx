@@ -91,7 +91,7 @@ describe('Review posts (/moderation)', () => {
     await user.click(screen.getByRole('button', { name: "Approve Wren's post" }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      "We couldn't approve it. The writer changed this post while you were reading it. Check the new version.")
+      "We couldn't approve it. The writer changed this while you were reading it. Check the new version.")
     await waitFor(() => expect(reviewQueue).toHaveBeenCalledTimes(2))
     expect(await queue()).toBeInTheDocument()
   })

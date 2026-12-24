@@ -114,9 +114,10 @@ public static class VideoRules
         return CanSee(status, isMine, isReviewer, blocked);
     }
 
-    // Who can upload videos and write a creator bio (SPEC.md Sprint 5): Mentors, Specialists and Admins.
-    // The Creator badge isn't in this list yet (an open question: the badge is granted but grants nothing).
-    public static readonly string[] UploaderRoles = [Role.Mentor, Role.Specialist, Role.Admin];
+    // Who can upload videos and write a creator bio (SPEC.md Sprint 5; decided December 2026): every
+    // community role, Parents included. Every video still waits for a Moderator or Admin before anyone
+    // else sees it. A Mentor or Specialist still waiting for approval has none of these roles.
+    public static readonly string[] UploaderRoles = [Role.Parent, Role.Mentor, Role.Specialist, Role.Moderator, Role.Admin];
 
     public static bool CanUpload(IEnumerable<string> roles) => roles.Any(r => UploaderRoles.Contains(r));
 

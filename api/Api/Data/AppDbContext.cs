@@ -30,6 +30,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<RoleRequest> RoleRequests => Set<RoleRequest>();
     public DbSet<Post> Posts => Set<Post>();
     public DbSet<PostComment> PostComments => Set<PostComment>();
+    public DbSet<ContentImage> ContentImages => Set<ContentImage>();
     public DbSet<PostLike> PostLikes => Set<PostLike>();
     public DbSet<CommentLike> CommentLikes => Set<CommentLike>();
     public DbSet<VideoViewRecord> VideoViews => Set<VideoViewRecord>();
@@ -268,7 +269,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property<uint>("xmin").IsRowVersion();
             e.ToTable(t =>
             {
-                t.HasCheckConstraint("ck_posts_body", "char_length(btrim(body)) >= 1");
+                // Text, pictures, or both.
+                t.HasCheckConstraint("ck_posts_body", "char_length(btrim(body)) >= 1 OR image_count > 0");
+                t.HasCheckConstraint("ck_posts_image_count", "image_count BETWEEN 0 AND 4");
                 t.HasCheckConstraint("ck_posts_counts", "like_count >= 0 AND comment_count >= 0");
             });
             // The feed: a community's posts that aren't deleted, newest first.
@@ -287,7 +290,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
         b.Entity<PostComment>(e =>
         {
-            e.ToTable("post_comments", t => t.HasCheckConstraint("ck_post_comments_body", "char_length(btrim(body)) >= 1"));
+            e.ToTable("post_comments", t =>
+            {
+                t.HasCheckConstraint("ck_post_comments_body", "char_length(btrim(body)) >= 1 OR image_count > 0");
+                t.HasCheckConstraint("ck_post_comments_image_count", "image_count BETWEEN 0 AND 1");
+            });
+            e.Property(c => c.RejectionReason).HasMaxLength(Post.MaxRejectionReasonLength);
+            // The comment review queue, oldest first.
+            e.HasIndex(c => new { c.SubmittedAt, c.Id }, "ix_post_comments_review_queue").HasDatabaseName("ix_post_comments_review_queue")
+                .HasFilter("status = 'Pending' AND deleted_at IS NULL");
             e.Property(c => c.Body).HasMaxLength(PostComment.MaxBodyLength);
             e.Property(c => c.Status).HasConversion<string>().HasMaxLength(20);
             e.Property<uint>("xmin").IsRowVersion();
@@ -298,6 +309,27 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasIndex(c => c.AuthorId);
             e.HasOne<Post>().WithMany().HasForeignKey(c => c.PostId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<User>().WithMany().HasForeignKey(c => c.AuthorId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<ContentImage>(e =>
+        {
+            e.ToTable("content_images", t =>
+            {
+                t.HasCheckConstraint("ck_content_images_one_owner", "post_id IS NULL OR comment_id IS NULL");
+                t.HasCheckConstraint("ck_content_images_position", "position BETWEEN 0 AND 3");
+            });
+            e.Property(i => i.Id).ValueGeneratedNever();
+            e.HasIndex(i => new { i.PostId, i.Position }, "ix_content_images_post").HasDatabaseName("ix_content_images_post")
+                .HasFilter("post_id IS NOT NULL");
+            e.HasIndex(i => i.CommentId, "ix_content_images_comment").HasDatabaseName("ix_content_images_comment")
+                .HasFilter("comment_id IS NOT NULL");
+            // The upload limit (per person, per hour) and the clean-up of pictures never attached.
+            e.HasIndex(i => new { i.UploaderId, i.CreatedAt }, "ix_content_images_uploader").HasDatabaseName("ix_content_images_uploader");
+            e.HasIndex(i => i.CreatedAt, "ix_content_images_unattached").HasDatabaseName("ix_content_images_unattached")
+                .HasFilter("post_id IS NULL AND comment_id IS NULL AND removed_at IS NULL");
+            e.HasOne<User>().WithMany().HasForeignKey(i => i.UploaderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Post>().WithMany().HasForeignKey(i => i.PostId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<PostComment>().WithMany().HasForeignKey(i => i.CommentId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<PostLike>(e =>
@@ -323,12 +355,19 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasKey(h => h.Version);
             e.Property(h => h.Version).ValueGeneratedNever();
             e.Property(h => h.Text).HasMaxLength(20000);
-            e.HasData(new HouseRulesVersion
-            {
-                Version = 1,
-                Text = RulesSeed.HouseRules,
-                PublishedAt = new DateTimeOffset(2026, 12, 9, 0, 0, 0, TimeSpan.Zero),
-            });
+            e.HasData(
+                new HouseRulesVersion
+                {
+                    Version = 1,
+                    Text = RulesSeed.HouseRulesV1,
+                    PublishedAt = new DateTimeOffset(2026, 12, 9, 0, 0, 0, TimeSpan.Zero),
+                },
+                new HouseRulesVersion
+                {
+                    Version = RulesSeed.HouseRulesVersion,
+                    Text = RulesSeed.HouseRules,
+                    PublishedAt = RulesSeed.HouseRulesPublishedAt,
+                });
         });
 
         b.Entity<HouseRulesAcceptance>(e =>

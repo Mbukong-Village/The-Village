@@ -11,6 +11,7 @@ everything with `main.bicep` and ships the image.
 | PostgreSQL Flexible Server, database `village` | Burstable B1ms, 32 GB, 7-day backups | ~US$17/month |
 | Container Registry | Basic | ~US$5/month |
 | Key Vault (database connection string, demo password) | Standard | cents |
+| Storage account, private `images` container (pictures in posts and comments) | Standard LRS, Hot | cents to a few US$/month, by use |
 
 Prices are list prices at the time of writing and vary by region; check the Azure pricing calculator.
 Delete everything with `az group delete -n village-rg`.
@@ -37,6 +38,12 @@ The first run takes about 15 minutes. It prints the site's address; with the dem
   the server (no public IP ranges are opened). The connection string lives only in Key Vault; the app reads
   it through a Key Vault reference with its managed identity, which also pulls the image (no registry
   passwords).
+- **Pictures:** kept in a private blob container (`images`); the app reaches it with its managed identity
+  (role "Storage Blob Data Contributor" on the account), and account keys and public access are turned off.
+  Pictures are shown through read-only links that last 15 minutes, signed with a user delegation key.
+  Soft delete and versioning are off, so a deleted picture is gone at once. The settings are
+  `Images__Store=Azure` and `Images__BlobServiceUri`. A new role can take a few minutes to apply after the
+  first deploy: until then picture uploads fail with "Pictures can't be saved right now".
 - **Sign-ins survive restarts:** the keys that protect cookies and tokens are kept in the database
   (`data_protection_keys`). Parents and Specialists stay signed in for 21 days from sign-in.
 - **Demo (`DEMO=true`, the default):** at startup the app adds the demo Admin (`ADMIN_EMAIL`), three

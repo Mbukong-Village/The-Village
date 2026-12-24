@@ -265,12 +265,30 @@ public class VideoEndpointTests(ApiFactory factory)
     // ---- Uploads that are refused ----
 
     [Fact]
-    public async Task Parents_CantUpload()
+    public async Task Parents_CanUpload_AndTheirVideoWaitsForReviewLikeAnyOther()
     {
-        var parent = await factory.CookieClientAsync((await t.WriterAccountAsync(Role.Parent)).Email);
-        var res = await parent.PostAsJsonAsync("/api/v1/videos/uploads", UploadBody());
+        var (parentId, email) = await t.WriterAccountAsync(Role.Parent);
+        _community = await t.TopicAsync();
+        await t.JoinAsync(parentId, _community);
+        var parent = await factory.CookieClientAsync(email);
+
+        var (id, providerId) = await StartAsync(parent);
+        Provider.MarkUploaded(providerId);
+        await parent.PostAsync($"/api/v1/videos/{id}/uploaded", null);
+        Provider.MarkReady(providerId, durationSeconds: 20);
+
+        Assert.Equal("pendingReview", await StatusAsync(parent, id));
+        var (_, member) = await MemberAsync();
+        Assert.Equal(HttpStatusCode.NotFound, (await member.GetAsync($"/api/v1/videos/{id}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task SomeoneWithoutACommunityRole_CantUpload()
+    {
+        // A Mentor applicant has no role until approved.
+        var applicant = await factory.CookieClientAsync(await factory.CreateUserAsync(Role.Mentor));
+        var res = await applicant.PostAsJsonAsync("/api/v1/videos/uploads", UploadBody());
         Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
-        Assert.Equal("NotACreator", await CodeAsync(res));
     }
 
     [Theory]

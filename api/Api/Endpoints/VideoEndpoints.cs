@@ -409,7 +409,7 @@ public static class VideoEndpoints
         VideoError.VideoTooLarge => "That video is too large. Videos can be up to 1 GB.",
         VideoError.RightsNotConfirmed => "Confirm that you have the right to share this video.",
         VideoError.ReasonTooLong => "Keep the reason to 500 characters or fewer.",
-        VideoError.NotACreator => "Only Mentors, Specialists and Admins can upload videos.",
+        VideoError.NotACreator => "Only members of The Village's communities can upload videos.",
         VideoError.NotModerator => "Only Moderators and Admins can do this.",
         VideoError.CannotReviewOwn => "You can't review your own video.",
         VideoError.VideoNotFound => "This video isn't available.",

@@ -14,8 +14,9 @@ export const VIDEO_MAX_MINUTES = 10
 export const VIDEO_TITLE_MAX = 100
 export const VIDEO_DESCRIPTION_MAX = 1000
 
-/** Mentors, Specialists and Admins: the "creators". */
-export const canUploadVideos = (user: Me) => ['Mentor', 'Specialist', 'Admin'].some((r) => user.roles.includes(r))
+/** Every community role, Parents included (the API's VideoRules.UploaderRoles). Every video is reviewed first. */
+const UPLOADER_ROLES = ['Parent', 'Mentor', 'Specialist', 'Moderator', 'Admin']
+export const canUploadVideos = (user: Me) => UPLOADER_ROLES.some((r) => user.roles.includes(r))
 
 export type VideoFileProblem = 'type' | 'empty' | 'tooLarge'
 

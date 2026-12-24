@@ -49,6 +49,8 @@ public class RateLimitSettings
     public int LikesPerHour { get; set; } = 120;
     // Video uploads started per creator per day, counted from the videos table (VideoService).
     public int VideoUploadsPerDay { get; set; } = 5;
+    // Pictures uploaded per person per hour, counted from content_images (ContentImageService).
+    public int ImageUploadsPerHour { get; set; } = 30;
     // Kids Zone PIN sets per signed-in user per hour: each one checks the account password.
     public int PinSetsPerHour { get; set; } = 10;
 }

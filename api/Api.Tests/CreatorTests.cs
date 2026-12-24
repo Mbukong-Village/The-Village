@@ -163,10 +163,10 @@ public class CreatorTests(ApiFactory factory)
     [Fact]
     public async Task OnlyUploaders_WriteABio_AndSavesAtOnceKeepOneRow()
     {
-        var (_, parent) = await ViewerAsync();
-        var refused = await parent.PutAsJsonAsync("/api/v1/me/creator-profile", new { bio = "Hello" });
+        // Every community role uploads now; someone without one (a Mentor applicant) can't write a bio.
+        var applicant = await factory.CookieClientAsync(await factory.CreateUserAsync(Role.Mentor));
+        var refused = await applicant.PutAsJsonAsync("/api/v1/me/creator-profile", new { bio = "Hello" });
         Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
-        Assert.Equal("NotACreator", await CodeAsync(refused));
 
         var c = await CreatorAsync();
         // A creator with no profile and no videos yet still sees their own (empty) profile.

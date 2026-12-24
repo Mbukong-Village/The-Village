@@ -8,6 +8,7 @@ using Api.Journey;
 using Api.Posting;
 using Api.Videos;
 using Api.Calls;
+using Api.Images;
 using Api.KidsZone;
 using Api.Sessions;
 using Api.Web;
@@ -61,6 +62,10 @@ builder.Services.Configure<PostingSettings>(builder.Configuration.GetSection("Po
 builder.Services.AddSingleton<IContentPurgeJob, ContentPurgeJob>();
 builder.Services.AddHostedService<ContentPurgeScheduler>();
 builder.Services.Configure<VideoSettings>(builder.Configuration.GetSection("Video"));
+// Video:FakeUploadUrl (Development, Fake provider only): uploads go to the API's own tus stand-in.
+var fakeUploads = builder.Environment.IsDevelopment() && (builder.Configuration["Video:Provider"] ?? "Fake") == "Fake"
+    && Uri.TryCreate(builder.Configuration["Video:FakeUploadUrl"], UriKind.Absolute, out var fakeUploadUrl) ? fakeUploadUrl : null;
+if (fakeUploads is not null) builder.Services.AddFakeTusUploads(builder.Configuration);
 switch (builder.Configuration["Video:Provider"] ?? "Fake")
 {
     case "Fake":
@@ -68,6 +73,7 @@ switch (builder.Configuration["Video:Provider"] ?? "Fake")
         builder.Services.AddSingleton(sp => new FakeVideoProvider(sp.GetRequiredService<TimeProvider>())
         {
             SampleStream = Uri.TryCreate(builder.Configuration["Video:FakeSampleStreamUrl"], UriKind.Absolute, out var sample) ? sample : null,
+            UploadEndpoint = fakeUploads,
         });
         builder.Services.AddSingleton<IVideoProvider>(sp => sp.GetRequiredService<FakeVideoProvider>());
         break;
@@ -77,6 +83,26 @@ switch (builder.Configuration["Video:Provider"] ?? "Fake")
         break;
     case var other:
         throw new InvalidOperationException($"Unknown Video:Provider '{other}'. Use 'Fake' or 'Bunny'.");
+}
+builder.Services.Configure<ImageSettings>(builder.Configuration.GetSection("Images"));
+builder.Services.AddSingleton<ImageProcessor>();
+builder.Services.AddScoped<ImageService>();
+builder.Services.AddScoped<ContentImageService>();
+switch (builder.Configuration["Images:Store"] ?? "Local")
+{
+    case "Local":
+        builder.Services.AddSingleton<IImageStore, LocalImageStore>();
+        break;
+    case "Azure":
+        builder.Services.AddSingleton<IImageStore>(sp => new AzureBlobImageStore(
+            sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<ImageSettings>>(), sp.GetRequiredService<TimeProvider>()));
+        break;
+    case "Fake":
+        builder.Services.AddSingleton<FakeImageStore>();
+        builder.Services.AddSingleton<IImageStore>(sp => sp.GetRequiredService<FakeImageStore>());
+        break;
+    case var other:
+        throw new InvalidOperationException($"Unknown Images:Store '{other}'. Use 'Local', 'Azure' or 'Fake'.");
 }
 builder.Services.Configure<CallSettings>(builder.Configuration.GetSection("Calls"));
 switch (builder.Configuration["Calls:Provider"] ?? "Fake")
@@ -101,6 +127,8 @@ var app = builder.Build();
 
 // Missing or broken video settings stop the API here, not at the first upload.
 app.Services.GetRequiredService<IVideoProvider>();
+// The same for picture storage.
+app.Services.GetRequiredService<IImageStore>();
 // The same for the call service.
 app.Services.GetRequiredService<ICallProvider>();
 // And the alert sender (Alerts:Provider Ntfy without its URL, topic or token stops here).
@@ -120,10 +148,11 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapHealthChecks("/health");
-app.MapGroup("/api/v1").MapAuthEndpoints().MapUserEndpoints().MapAdminUserEndpoints().MapFamilyEndpoints().MapCohortEndpoints().MapCommunityEndpoints().MapPostEndpoints().MapModerationEndpoints().MapTeamPostEndpoints().MapVideoEndpoints().MapSessionEndpoints().MapKidsZoneEndpoints().MapNotificationEndpoints();
+app.MapGroup("/api/v1").MapAuthEndpoints().MapUserEndpoints().MapAdminUserEndpoints().MapFamilyEndpoints().MapCohortEndpoints().MapCommunityEndpoints().MapPostEndpoints().MapModerationEndpoints().MapTeamPostEndpoints().MapVideoEndpoints().MapSessionEndpoints().MapKidsZoneEndpoints().MapNotificationEndpoints().MapImageEndpoints();
+// The local video stand-in's upload address, in development only.
+if (fakeUploads is not null) app.MapGroup("/api/v1").MapFakeTusEndpoints();
 // Last: unknown /api paths are a JSON 404; client routes get the web app's index.html.
 app.MapWebAppFallback();
-// The local video stand-in's upload address and placeholder thumbnail, in development only.
 
 // Before serving requests: sync the Admin role with the owners' Admin:Emails list, and the
 // Monthly communities with Cohorts:HighestMonth.

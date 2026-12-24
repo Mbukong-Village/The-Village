@@ -18,5 +18,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
+    // Tests run in Node, which would pick tus-js-client's Node build (it can't read a browser File);
+    // the app itself is built with the browser one, so the tests use that too.
+    alias: { 'tus-js-client': 'tus-js-client/lib.esm/browser/index.js' },
   },
 })

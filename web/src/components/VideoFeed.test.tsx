@@ -152,6 +152,19 @@ describe('The swipe feed on /home', () => {
       expect(within(first).getByRole('button', { name: 'Comments on "Sleep tip 1" (1)' })).toHaveFocus()
     })
 
+    it('closes the comments with Escape even when focus has left the panel', async () => {
+      const { user } = renderApp('/home')
+      const first = await region(1, 'Sleep tip 1', 'Sleep')
+      await user.click(within(first).getByRole('button', { name: 'Comments on "Sleep tip 1" (0)' }))
+      await screen.findByRole('dialog', { name: 'Comments on "Sleep tip 1"' })
+
+      // As when the Comment button is disabled while sending: the browser drops focus to the page.
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      expect(document.activeElement).toBe(document.body)
+      await user.keyboard('{Escape}')
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
     it('copies the in-app link when sharing, and says who can watch it', async () => {
       const { user } = renderApp('/home')
       // After renderApp: user-event puts in its own clipboard when it's set up.

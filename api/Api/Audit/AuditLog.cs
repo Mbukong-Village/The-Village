@@ -11,6 +11,8 @@ public static class AuditActions
     public const string CohortsReconcileRun = "cohorts.reconcile.run";
     public const string PostApproved = "post.approved";
     public const string PostRejected = "post.rejected";
+    public const string CommentApproved = "comment.approved";
+    public const string CommentRejected = "comment.rejected";
     public const string TeamPostPublished = "post.team.published";
     public const string StarterPostsSeeded = "posts.starter.seeded";
     public const string VideoProcessed = "video.processed";

@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { moderationApi } from '../api/moderationApi'
-import { ApiError, type ReviewItem } from '@village/client/api/types'
+import { ApiError, type CommentReviewItem, type ReviewItem } from '@village/client/api/types'
 import { useAuth } from '../auth/AuthContext'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { PostImages } from '../components/PostImages'
 import { Skeleton } from '../components/Skeleton'
 import { counterText, postError, timeAgo } from '@village/client/lib/postText'
 import { REJECT_REASON_MAX, canReview } from '../lib/staff'
@@ -13,13 +14,14 @@ import { useLoad } from '../lib/useLoad'
 
 type Message = { kind: 'error' | 'success'; text: string }
 
-// The review queue (Moderators and Admins): every post waits here until someone approves it
-// (published) or rejects it (only its writer sees it, with the reason). Oldest first.
+// The review queues (Moderators and Admins): posts, then comments, waiting until someone approves
+// them (published) or rejects them (only the writer sees them, with the reason). Oldest first. Posts and
+// comments with pictures always wait here; the pictures are shown so they can be checked.
 export function ModerationPage() {
   const { user } = useAuth()
   if (user && !canReview(user))
     return <StaffOnly title="Review posts" text="This page is for Moderators and Admins." />
-  return <Queue />
+  return <Queues />
 }
 
 export function StaffOnly({ title, text }: { title: string; text: string }) {
@@ -31,16 +33,49 @@ export function StaffOnly({ title, text }: { title: string; text: string }) {
   )
 }
 
-function Queue() {
+function Queues() {
+  const [message, setMessage] = useState<Message>()
+  return (
+    <main className="dashboard">
+      <header className="dashboard-header">
+        <h1>Review posts</h1>
+        <p className="muted">Approve a post or comment to publish it. Rejected ones are seen only by their writer, with your reason.
+          Check every picture: no child's name, school or location, and nothing unsafe.</p>
+      </header>
+      {message && <Alert kind={message.kind}>{message.text}</Alert>}
+      <ReviewSection<ReviewItem> noun="post" heading="Posts" emptyText="Nothing is waiting for review." onMessage={setMessage}
+        load={(cursor) => moderationApi.reviewQueue(cursor)}
+        approve={(item) => moderationApi.approvePost(item.id, item.submittedAt)}
+        reject={(item, reason) => moderationApi.rejectPost(item.id, item.submittedAt, reason)} />
+      <ReviewSection<CommentReviewItem> noun="comment" heading="Comments" emptyText="No comments are waiting for review."
+        onMessage={setMessage}
+        load={(cursor) => moderationApi.commentReviewQueue(cursor)}
+        approve={(item) => moderationApi.approveComment(item.id, item.submittedAt)}
+        reject={(item, reason) => moderationApi.rejectComment(item.id, item.submittedAt, reason)} />
+    </main>
+  )
+}
+
+type Item = ReviewItem | CommentReviewItem
+
+function ReviewSection<T extends Item>({ noun, heading, emptyText, load, approve, reject, onMessage }: {
+  noun: 'post' | 'comment'
+  heading: string
+  emptyText: string
+  load: (cursor?: string | null) => Promise<{ items: T[]; nextCursor: string | null }>
+  approve: (item: T) => Promise<unknown>
+  reject: (item: T, reason?: string) => Promise<unknown>
+  onMessage: (message: Message | undefined) => void
+}) {
   const [reload, setReload] = useState(0)
-  const first = useLoad(`queue#${reload}`, () => moderationApi.reviewQueue())
-  const [more, setMore] = useState<{ items: ReviewItem[]; next: string | null }>()
+  const first = useLoad(`${noun}-queue#${reload}`, () => load())
+  const [more, setMore] = useState<{ items: T[]; next: string | null }>()
   const [loadingMore, setLoadingMore] = useState(false)
   const [decided, setDecided] = useState<ReadonlySet<string>>(new Set())
   const [busyId, setBusyId] = useState<string>()
-  const [rejecting, setRejecting] = useState<ReviewItem>()
+  const [rejecting, setRejecting] = useState<T>()
   const [reason, setReason] = useState('')
-  const [message, setMessage] = useState<Message>()
+  const headingId = `review-${noun}s`
 
   const items = [...(first.data?.items ?? []), ...(more?.items ?? [])].filter((i) => !decided.has(i.id))
   const next = more ? more.next : first.data?.nextCursor ?? null
@@ -55,98 +90,101 @@ function Queue() {
     if (!next) return
     setLoadingMore(true)
     try {
-      const page = await moderationApi.reviewQueue(next)
+      const page = await load(next)
       setMore((m) => ({ items: [...(m?.items ?? []), ...page.items], next: page.nextCursor }))
     } catch (err) {
-      setMessage({ kind: 'error', text: `We couldn't load more posts. ${postError(err)}` })
+      onMessage({ kind: 'error', text: `We couldn't load more ${noun}s. ${postError(err)}` })
     } finally {
       setLoadingMore(false)
     }
   }
 
-  async function decide(item: ReviewItem, approve: boolean) {
+  async function decide(item: T, approved: boolean) {
     setBusyId(item.id)
-    setMessage(undefined)
+    onMessage(undefined)
     try {
-      if (approve) await moderationApi.approvePost(item.id, item.submittedAt)
-      else await moderationApi.rejectPost(item.id, item.submittedAt, reason.trim() || undefined)
+      if (approved) await approve(item)
+      else await reject(item, reason.trim() || undefined)
       setDecided((d) => new Set(d).add(item.id))
-      setMessage({ kind: 'success', text: approve
-        ? `Approved. ${item.author.displayName}'s post is now published in ${item.communityName}.`
-        : `Rejected. Only ${item.author.displayName} can see the post now${reason.trim() ? ', with your reason' : ''}.` })
+      onMessage({ kind: 'success', text: approved
+        ? `Approved. ${item.author.displayName}'s ${noun} is now published in ${item.communityName}.`
+        : `Rejected. Only ${item.author.displayName} can see the ${noun} now${reason.trim() ? ', with your reason' : ''}.` })
       setRejecting(undefined)
       setReason('')
     } catch (err) {
       setRejecting(undefined)
-      setMessage({ kind: 'error', text: `We couldn't ${approve ? 'approve' : 'reject'} it. ${postError(err)}` })
+      onMessage({ kind: 'error', text: `We couldn't ${approved ? 'approve' : 'reject'} it. ${postError(err)}` })
       // Someone else decided, or the writer edited it: show the queue as it is now.
-      if (err instanceof ApiError && ['NotAwaitingReview', 'ChangedDuringReview', 'PostNotFound'].includes(err.title)) startOver()
+      if (err instanceof ApiError && ['NotAwaitingReview', 'ChangedDuringReview', 'PostNotFound', 'CommentNotFound'].includes(err.title)) startOver()
     } finally {
       setBusyId(undefined)
     }
   }
 
   return (
-    <main className="dashboard">
-      <header className="dashboard-header">
-        <h1>Review posts</h1>
-        <p className="muted">Approve a post to publish it. Rejected posts are seen only by their writer, with your reason.</p>
-      </header>
-      {message && <Alert kind={message.kind}>{message.text}</Alert>}
-
-      {first.loading ? <Skeleton label="Loading posts to review…" cards={3} />
+    <section className="review-section" aria-labelledby={headingId}>
+      <h2 id={headingId}>{heading}</h2>
+      {first.loading ? <Skeleton label={`Loading ${noun}s to review…`} cards={2} />
         : first.error ? (
-          <section className="panel">
-            <Alert kind="error">We couldn't load the posts to review. {postError(first.error)}</Alert>
+          <div className="panel">
+            <Alert kind="error">We couldn't load the {noun}s to review. {postError(first.error)}</Alert>
             <Button type="button" variant="secondary" onClick={first.retry}>Try again</Button>
-          </section>
+          </div>
         ) : items.length === 0 ? (
-          <section className="panel">
-            <p>Nothing is waiting for review.</p>
-            <Button type="button" variant="secondary" onClick={startOver}>Check again</Button>
-          </section>
+          <div className="panel">
+            <p>{emptyText}</p>
+            <Button type="button" variant="secondary" onClick={startOver}
+              label={noun === 'post' ? undefined : 'Check comments again'}>Check again</Button>
+          </div>
         ) : (
-          <ul className="review-list" aria-label="Posts waiting for review">
-            {items.map((item) => (
-              <li key={item.id}>
-                <article className="post-card" aria-labelledby={`review-${item.id}`}>
-                  <header className="post-meta">
-                    <h2 id={`review-${item.id}`} className="post-author">
-                      {item.author.displayName}<span className="visually-hidden">'s post</span>
-                    </h2>
-                    <span className="muted">
-                      in <Link to={`/communities/${item.communityId}`}>{item.communityName}</Link> ·{' '}
-                      <time dateTime={item.submittedAt} title={new Date(item.submittedAt).toLocaleString()}>
-                        {timeAgo(item.submittedAt)}
-                      </time>
-                      {item.editedAt && <> · Edited</>}
-                    </span>
-                    {item.flaggedByScreening && <span className="post-pending">Flagged by screening</span>}
-                  </header>
-                  <p className="post-body">{item.body}</p>
-                  <footer className="review-actions">
-                    <Button type="button" busy={busyId === item.id} busyText="Saving…" onClick={() => void decide(item, true)}
-                      label={busyId === item.id ? undefined : `Approve ${item.author.displayName}'s post`}>
-                      Approve
-                    </Button>
-                    <Button type="button" variant="secondary" onClick={() => { setMessage(undefined); setRejecting(item) }}
-                      label={`Reject ${item.author.displayName}'s post`}>
-                      Reject
-                    </Button>
-                  </footer>
-                </article>
-              </li>
-            ))}
+          <ul className="review-list" aria-label={`${heading} waiting for review`}>
+            {items.map((item) => {
+              const owner = `${item.author.displayName}'s ${noun}`
+              return (
+                <li key={item.id}>
+                  <article className="post-card" aria-labelledby={`review-${item.id}`}>
+                    <header className="post-meta">
+                      <h3 id={`review-${item.id}`} className="post-author">
+                        {item.author.displayName}<span className="visually-hidden">'s {noun}</span>
+                      </h3>
+                      <span className="muted">
+                        in <Link to={`/communities/${item.communityId}`}>{item.communityName}</Link> ·{' '}
+                        <time dateTime={item.submittedAt} title={new Date(item.submittedAt).toLocaleString()}>
+                          {timeAgo(item.submittedAt)}
+                        </time>
+                        {item.editedAt && <> · Edited</>}
+                      </span>
+                      {item.flaggedByScreening && <span className="post-pending">Flagged by screening</span>}
+                      {item.images.length > 0 && <span className="post-pending">{item.images.length === 1 ? '1 picture' : `${item.images.length} pictures`}</span>}
+                    </header>
+                    {'postBody' in item && <p className="muted review-context">On the post: {item.postBody || '(pictures only)'}</p>}
+                    {item.body && <p className="post-body">{item.body}</p>}
+                    <PostImages images={item.images} owner={owner} />
+                    <footer className="review-actions">
+                      <Button type="button" busy={busyId === item.id} busyText="Saving…" onClick={() => void decide(item, true)}
+                        label={busyId === item.id ? undefined : `Approve ${owner}`}>
+                        Approve
+                      </Button>
+                      <Button type="button" variant="secondary" onClick={() => { onMessage(undefined); setRejecting(item) }}
+                        label={`Reject ${owner}`}>
+                        Reject
+                      </Button>
+                    </footer>
+                  </article>
+                </li>
+              )
+            })}
           </ul>
         )}
       {!first.loading && !first.error && next && (
         <div className="load-more">
-          <Button type="button" variant="secondary" busy={loadingMore} busyText="Loading…" onClick={() => void loadMore()}>Load more</Button>
+          <Button type="button" variant="secondary" busy={loadingMore} busyText="Loading…" onClick={() => void loadMore()}
+            label={`Load more ${noun}s`}>Load more</Button>
         </div>
       )}
 
       {rejecting && (
-        <ConfirmDialog title={`Reject ${rejecting.author.displayName}'s post?`} confirmLabel="Reject" busyLabel="Rejecting…"
+        <ConfirmDialog title={`Reject ${rejecting.author.displayName}'s ${noun}?`} confirmLabel="Reject" busyLabel="Rejecting…"
           busy={busyId === rejecting.id} confirmDisabled={reason.trim().length > REJECT_REASON_MAX}
           onCancel={() => { setRejecting(undefined); setReason('') }} onConfirm={() => void decide(rejecting, false)}>
           <p>It won't be published. Only the writer will see it, marked "Not approved". They can edit it to send it again.</p>
@@ -158,6 +196,6 @@ function Queue() {
           </div>
         </ConfirmDialog>
       )}
-    </main>
+    </section>
   )
 }

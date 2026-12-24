@@ -13,7 +13,7 @@ export function PostLabels({ post }: { post: Post }) {
 
 // Under the text, for the writer only (nobody else is ever sent a pending or rejected post).
 export function PostStatusNote({ post }: { post: Post }) {
-  if (post.isPending) return <p className="post-pending-note">Only you can see this until a moderator has checked it.</p>
+  if (post.isPending) return <p className="post-pending-note">Only you can see this until a moderator has checked it{post.images.length ? ', pictures included' : ''}.</p>
   if (!post.isRejected) return null
   return (
     <div className="post-pending-note">

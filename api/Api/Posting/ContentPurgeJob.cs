@@ -1,6 +1,7 @@
 using Api.Cohorts;
 using Api.Data;
 using Api.Data.Entities;
+using Api.Images;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -19,7 +20,7 @@ public class PostingSettings
     public bool ReviewAllPosts { get; set; } = false;
 }
 
-public record PurgeResult(int Posts, int Comments);
+public record PurgeResult(int Posts, int Comments, int Images = 0);
 
 public interface IContentPurgeJob
 {
@@ -28,7 +29,9 @@ public interface IContentPurgeJob
 
 // Permanently removes posts and comments deleted more than RetentionDays ago, unless something has an
 // open report: a reported comment keeps itself and its post; a reported post keeps itself and its
-// comments. Removing a post removes its likes and remaining comments with it (cascade).
+// comments. Removing a post removes its likes and remaining comments with it (cascade). Their pictures'
+// stored copies are removed first; a row whose pictures couldn't be removed waits for the next run.
+// Pictures uploaded but never attached to anything are removed after a day.
 public class ContentPurgeJob(
     IServiceScopeFactory scopes, IOptions<PostingSettings> settings, TimeProvider time, ILogger<ContentPurgeJob> log)
     : IContentPurgeJob
@@ -42,26 +45,37 @@ public class ContentPurgeJob(
         var now = time.GetUtcNow();
         var cutoff = now.AddDays(-Math.Max(settings.Value.RetentionDays, 0));
         var open = db.ContentReports.Where(r => r.Status == ReportStatus.Open);
+        var pictures = scope.ServiceProvider.GetRequiredService<ContentImageService>();
 
-        var comments = await db.PostComments
+        var dueComments = db.PostComments
             .Where(c => c.DeletedAt != null && c.DeletedAt <= cutoff)
             .Where(c => !open.Any(r => r.TargetType == ReportTarget.Comment && r.TargetId == c.Id))
-            .Where(c => !open.Any(r => r.TargetType == ReportTarget.Post && r.TargetId == c.PostId))
-            .ExecuteDeleteAsync(ct);
-
-        var posts = await db.Posts
+            .Where(c => !open.Any(r => r.TargetType == ReportTarget.Post && r.TargetId == c.PostId));
+        var duePosts = db.Posts
             .Where(p => p.DeletedAt != null && p.DeletedAt <= cutoff)
             .Where(p => !open.Any(r => r.TargetType == ReportTarget.Post && r.TargetId == p.Id))
             .Where(p => !db.PostComments.Any(c => c.PostId == p.Id
-                && open.Any(r => r.TargetType == ReportTarget.Comment && r.TargetId == c.Id)))
+                && open.Any(r => r.TargetType == ReportTarget.Comment && r.TargetId == c.Id)));
+
+        var removedImages = await pictures.RemoveAsync(db.ContentImages.Where(i => i.RemovedAt == null
+            && ((i.CommentId != null && (dueComments.Any(c => c.Id == i.CommentId) || duePosts.Any(p => db.PostComments.Any(c => c.Id == i.CommentId && c.PostId == p.Id))))
+                || (i.PostId != null && duePosts.Any(p => p.Id == i.PostId)))), ct);
+        removedImages += await pictures.RemoveAsync(pictures.Unattached(), ct);
+        await db.ContentImages.Where(i => i.PostId == null && i.CommentId == null && i.RemovedAt != null).ExecuteDeleteAsync(ct);
+
+        var kept = db.ContentImages.Where(i => i.RemovedAt == null);
+        var comments = await dueComments.Where(c => !kept.Any(i => i.CommentId == c.Id)).ExecuteDeleteAsync(ct);
+        var posts = await duePosts
+            .Where(p => !kept.Any(i => i.PostId == p.Id))
+            .Where(p => !kept.Any(i => db.PostComments.Any(c => c.Id == i.CommentId && c.PostId == p.Id)))
             .ExecuteDeleteAsync(ct);
 
         await db.Database.ExecuteSqlAsync($"""
             INSERT INTO scheduled_job_runs (job_name, last_completed_at) VALUES ({JobName}, {now})
             ON CONFLICT (job_name) DO UPDATE SET last_completed_at = excluded.last_completed_at
             """, ct);
-        log.LogInformation("Content purge finished: {Posts} posts, {Comments} comments removed", posts, comments);
-        return new PurgeResult(posts, comments);
+        log.LogInformation("Content purge finished: {Posts} posts, {Comments} comments, {Images} pictures removed", posts, comments, removedImages);
+        return new PurgeResult(posts, comments, removedImages);
     }
 }
 

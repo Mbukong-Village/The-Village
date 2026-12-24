@@ -6,23 +6,30 @@ using Api.Data.Entities;
 using Api.Profiles;
 using Api.Audit;
 using Api.Auth;
+using Api.Images;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace Api.Posting;
 
-public record PostInput(string? Body, bool Confirmed = false);
+// ImageIds: pictures uploaded first (POST /images), in order; ChildDeclaration: "any child shown is my
+// own or I have permission", required with pictures.
+public record PostInput(string? Body, bool Confirmed = false, IReadOnlyList<Guid>? ImageIds = null, bool ChildDeclaration = false)
+{
+    public IReadOnlyList<Guid> Images => ImageIds ?? [];
+}
 
 // What a post or comment shows. The author is a PublicProfile (display name only); IsPending items are
 // only ever returned to their author ("awaiting review"); EditedAt set means "Edited".
 public record PostView(
     Guid Id, Guid CommunityId, PublicProfile Author, string Body, DateTimeOffset CreatedAt, DateTimeOffset? EditedAt,
     int LikeCount, int CommentCount, bool IsLiked, bool IsMine, bool IsPending, bool IsLocked,
-    bool IsRejected = false, string? RejectionReason = null, bool IsTeam = false);
+    bool IsRejected = false, string? RejectionReason = null, bool IsTeam = false, IReadOnlyList<ImageView>? Images = null);
 
 public record CommentView(
     Guid Id, Guid PostId, PublicProfile Author, string Body, DateTimeOffset CreatedAt, DateTimeOffset? EditedAt,
-    bool IsMine, bool IsPending, int LikeCount = 0, bool IsLiked = false);
+    bool IsMine, bool IsPending, int LikeCount = 0, bool IsLiked = false,
+    bool IsRejected = false, string? RejectionReason = null, IReadOnlyList<ImageView>? Images = null);
 
 public record ItemsPage<T>(IReadOnlyList<T> Items, string? NextCursor);
 
@@ -48,7 +55,7 @@ public record PostingResult<T>(
 // applies the answers. Post and comment text never goes into logs or error messages.
 public class PostService(
     AppDbContext db, IContentScreeningService screen, CohortService cohorts, TimeProvider time, IOptions<RateLimitSettings> limits,
-    IOptions<PostingSettings> posting, AuditLog audit, IOptions<Api.Auth.AuthSettings> auth)
+    IOptions<PostingSettings> posting, AuditLog audit, IOptions<Api.Auth.AuthSettings> auth, ContentImageService images)
 {
     private bool ReviewAll => posting.Value.ReviewAllPosts;
 
@@ -99,7 +106,10 @@ public class PostService(
             return new Refusal(readError, readError == PostingError.NotAMember ? communityId : null);
         if (PostingRules.CanWrite(Facts(reader, member, community.ReadOnly)) is { } writeError) return writeError;
 
-        var prep = await PrepareAsync(input, Post.MaxBodyLength, null, ReviewAll, ct);
+        var pictures = input.Images;
+        if (PostingRules.CheckImages(pictures.Count, ContentImage.MaxPerPost, input.ChildDeclaration) is { } imageError) return imageError;
+        // Every post with pictures waits for a Moderator.
+        var prep = await PrepareAsync(input, Post.MaxBodyLength, null, ReviewAll || pictures.Count > 0, ct, pictures.Count > 0);
         if (prep.Error is not null) return prep.Refusal<PostView>();
         var (text, status) = (prep.Text, prep.Status);
 
@@ -108,12 +118,15 @@ public class PostService(
         {
             Id = Guid.NewGuid(), CommunityId = communityId, AuthorId = userId, Body = text!, Status = status,
             CreatedAt = now, SubmittedAt = status == ContentStatus.Pending ? now : null, FlaggedByScreening = prep.Flagged,
+            ImageCount = pictures.Count,
         };
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var recent = db.Posts.Where(p => p.AuthorId == userId).Select(p => p.CreatedAt);
         if (await HourlyLimitAsync("posts", userId, recent, limits.Value.PostsPerHour, ct) is { } limited) return limited;
         db.Posts.Add(post);
         await db.SaveChangesAsync(ct);
+        // Not committed (rolled back) when a picture isn't this writer's unused upload.
+        if (!await images.AttachAsync(userId, pictures, post.Id, null, now, ct)) return PostingError.ImageNotAvailable;
         await tx.CommitAsync(ct);
         return new PostingResult<PostView>((await PostViewsAsync(reader, [post], ct))[0]);
     }
@@ -150,7 +163,7 @@ public class PostService(
         var community = await CommunityAsync(reader, post.CommunityId, ct);
         if (PostingRules.CanWrite(Facts(reader, true, community.ReadOnly)) is { } writeError) return writeError;
 
-        var prep = await PrepareAsync(input, Post.MaxBodyLength, post.Status, ReviewAll, ct);
+        var prep = await PrepareAsync(input, Post.MaxBodyLength, post.Status, ReviewAll, ct, post.ImageCount > 0);
         if (prep.Error is not null) return prep.Refusal<PostView>();
         var (text, status) = (prep.Text, prep.Status);
 
@@ -183,6 +196,7 @@ public class PostService(
         var deletedAt = Now();
         await db.Posts.Where(p => p.Id == postId && p.DeletedAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(p => p.DeletedAt, deletedAt), ct);
+        await images.RemoveDeletedAsync(postId, null, ct);
         return new PostingResult<bool>(true);
     }
 
@@ -226,15 +240,24 @@ public class PostService(
         if (PostingRules.CanWrite(Facts(reader, true, community.ReadOnly)) is { } writeError) return writeError;
         if (PostingRules.CanComment(post.LockedAt is not null, post.Status) is { } commentError) return commentError;
 
-        var prep = await PrepareAsync(input, PostComment.MaxBodyLength, null, false, ct);
+        var pictures = input.Images;
+        if (PostingRules.CheckImages(pictures.Count, ContentImage.MaxPerComment, input.ChildDeclaration) is { } imageError) return imageError;
+        // A comment with a picture waits for a Moderator.
+        var prep = await PrepareAsync(input, PostComment.MaxBodyLength, null, pictures.Count > 0, ct, pictures.Count > 0);
         if (prep.Error is not null) return prep.Refusal<CommentView>();
         var (text, status) = (prep.Text, prep.Status);
 
-        var comment = new PostComment { Id = Guid.NewGuid(), PostId = postId, AuthorId = userId, Body = text!, Status = status, CreatedAt = Now() };
+        var now = Now();
+        var comment = new PostComment
+        {
+            Id = Guid.NewGuid(), PostId = postId, AuthorId = userId, Body = text!, Status = status, CreatedAt = now,
+            SubmittedAt = status == ContentStatus.Pending ? now : null, FlaggedByScreening = prep.Flagged, ImageCount = pictures.Count,
+        };
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         if (await HourlyLimitAsync("comments", userId, RecentComments(userId), limits.Value.CommentsPerHour, ct) is { } limited) return limited;
         db.PostComments.Add(comment);
         await db.SaveChangesAsync(ct);
+        if (!await images.AttachAsync(userId, pictures, null, comment.Id, now, ct)) return PostingError.ImageNotAvailable;
         // One UPDATE adding 1, so two comments at once both count.
         if (status == ContentStatus.Published) await AdjustCommentCountAsync(postId, +1, ct);
         await tx.CommitAsync(ct);
@@ -250,7 +273,7 @@ public class PostService(
         var community = await CommunityAsync(reader, post!.CommunityId, ct);
         if (PostingRules.CanWrite(Facts(reader, true, community.ReadOnly)) is { } writeError) return writeError;
 
-        var prep = await PrepareAsync(input, PostComment.MaxBodyLength, comment.Status, false, ct);
+        var prep = await PrepareAsync(input, PostComment.MaxBodyLength, comment.Status, false, ct, comment.ImageCount > 0);
         if (prep.Error is not null) return prep.Refusal<CommentView>();
         var (text, status) = (prep.Text, prep.Status);
 
@@ -258,7 +281,11 @@ public class PostService(
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var changed = await db.PostComments.Where(c => c.Id == commentId && c.DeletedAt == null && c.Status == comment.Status)
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.Body, text!).SetProperty(c => c.Status, status)
-                .SetProperty(c => c.EditedAt, editedAt), ct);
+                .SetProperty(c => c.EditedAt, editedAt)
+                .SetProperty(c => c.FlaggedByScreening, prep.Flagged)
+                // Going (back) into review puts it at the end of the queue and clears an old rejection.
+                .SetProperty(c => c.SubmittedAt, c => status == ContentStatus.Pending ? editedAt : c.SubmittedAt)
+                .SetProperty(c => c.RejectionReason, c => status == ContentStatus.Pending ? null : c.RejectionReason), ct);
         if (changed == 0) return PostingError.CommentNotFound;
         // Flagged on edit: it leaves the count until a Moderator approves it.
         if (comment.Status == ContentStatus.Published && status == ContentStatus.Pending) await AdjustCommentCountAsync(comment.PostId, -1, ct);
@@ -284,6 +311,7 @@ public class PostService(
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.DeletedAt, deletedAt), ct);
         if (changed == 1 && comment.Status == ContentStatus.Published) await AdjustCommentCountAsync(comment.PostId, -1, ct);
         await tx.CommitAsync(ct);
+        await images.RemoveDeletedAsync(null, commentId, ct);
         return new PostingResult<bool>(true);
     }
 
@@ -344,6 +372,41 @@ public class PostService(
 
     public async Task UnblockAsync(Guid userId, Guid blockedUserId, CancellationToken ct = default) =>
         await db.UserBlocks.Where(b => b.BlockerId == userId && b.BlockedId == blockedUserId).ExecuteDeleteAsync(ct);
+
+    // ---- Reporting ----
+
+    // Any member who can see a post or comment can report it (not their own), with a reason and an
+    // optional note; reporting twice changes nothing. The note is never logged.
+    public async Task<PostingResult<bool>> ReportAsync(
+        Guid userId, ReportTarget target, Guid id, string? reason, string? note, CancellationToken ct = default)
+    {
+        var reader = await ReaderAsync(userId, ct);
+        Guid authorId;
+        if (target == ReportTarget.Post)
+        {
+            var (post, error) = await ReadablePostAsync(reader, id, ct);
+            if (post is null) return error!;
+            authorId = post.AuthorId;
+        }
+        else
+        {
+            var (comment, _, error) = await ReadableCommentAsync(reader, id, ct);
+            if (comment is null) return error!;
+            authorId = comment.AuthorId;
+        }
+        if (authorId == userId) return PostingError.CannotReportOwn;
+        if (PostingRules.CheckReport(reason, note) is { } invalid) return invalid;
+
+        var now = Now();
+        var code = reason!.Trim().ToLowerInvariant();
+        var cleaned = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO content_reports (id, target_type, target_id, reporter_id, reason, note, status, created_at)
+            VALUES ({Guid.NewGuid()}, {target.ToString()}, {id}, {userId}, {code}, {cleaned}, {ReportStatus.Open.ToString()}, {now})
+            ON CONFLICT DO NOTHING
+            """, ct);
+        return new PostingResult<bool>(true);
+    }
 
     // ---- Loading facts ----
 
@@ -441,11 +504,15 @@ public class PostService(
         public PostingResult<T> Refusal<T>() => new(default, Error, Details);
     }
 
-    internal async Task<Prepared> PrepareAsync(PostInput input, int max, ContentStatus? current, bool reviewAll, CancellationToken ct)
+    internal async Task<Prepared> PrepareAsync(
+        PostInput input, int max, ContentStatus? current, bool reviewAll, CancellationToken ct, bool hasImages = false)
     {
-        var cleaned = PostingRules.Clean(input.Body, max);
+        var cleaned = PostingRules.CleanBody(input.Body, max, hasImages);
         if (cleaned.Error is { } e) return new Prepared(null, default, e);
-        var decision = PostingRules.Decide(await screen.ScreenAsync(cleaned.Text!, ct), input.Confirmed);
+        // Pictures alone have no text to screen; a Moderator sees them anyway.
+        var decision = cleaned.Text!.Length == 0
+            ? new ScreenDecision(ScreenAction.Publish, [])
+            : PostingRules.Decide(await screen.ScreenAsync(cleaned.Text!, ct), input.Confirmed);
         return decision.Action switch
         {
             ScreenAction.Refuse => new Prepared(null, default, PostingError.ContentBlocked),
@@ -488,13 +555,14 @@ public class PostService(
         var ids = posts.Select(p => p.Id).ToList();
         var liked = (await db.PostLikes.Where(l => l.UserId == reader.UserId && ids.Contains(l.PostId))
             .Select(l => l.PostId).ToListAsync(ct)).ToHashSet();
+        var pictures = await images.ForPostsAsync(posts.Where(p => p.ImageCount > 0).Select(p => p.Id).ToList(), ct);
         return posts.Select(p => new PostView(
             p.Id, p.CommunityId, authors[p.AuthorId], p.Body, p.CreatedAt, p.EditedAt, p.LikeCount, p.CommentCount,
             liked.Contains(p.Id), p.AuthorId == reader.UserId, p.Status == ContentStatus.Pending, p.LockedAt is not null,
             p.Status == ContentStatus.Rejected,
             // Only the writer ever sees a rejected post, so the reason is only ever shown to them.
             p.Status == ContentStatus.Rejected && p.AuthorId == reader.UserId ? p.RejectionReason : null,
-            p.AuthorId == TeamAccount.Id)).ToList();
+            p.AuthorId == TeamAccount.Id, pictures.GetValueOrDefault(p.Id) ?? [])).ToList();
     }
 
     private async Task<List<CommentView>> CommentViewsAsync(Reader reader, IReadOnlyList<PostComment> comments, CancellationToken ct)
@@ -503,9 +571,13 @@ public class PostService(
         var ids = comments.Select(c => c.Id).ToList();
         var liked = (await db.CommentLikes.Where(l => l.UserId == reader.UserId && ids.Contains(l.CommentId))
             .Select(l => l.CommentId).ToListAsync(ct)).ToHashSet();
+        var pictures = await images.ForCommentsAsync(comments.Where(c => c.ImageCount > 0).Select(c => c.Id).ToList(), ct);
         return comments.Select(c => new CommentView(
             c.Id, c.PostId, authors[c.AuthorId], c.Body, c.CreatedAt, c.EditedAt, c.AuthorId == reader.UserId,
-            c.Status == ContentStatus.Pending, c.LikeCount, liked.Contains(c.Id))).ToList();
+            c.Status == ContentStatus.Pending, c.LikeCount, liked.Contains(c.Id),
+            c.Status == ContentStatus.Rejected,
+            c.Status == ContentStatus.Rejected && c.AuthorId == reader.UserId ? c.RejectionReason : null,
+            pictures.GetValueOrDefault(c.Id) ?? [])).ToList();
     }
 
     // Postgres keeps microseconds; rounding here keeps cursors and values read back identical.

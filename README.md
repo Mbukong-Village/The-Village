@@ -127,7 +127,7 @@ curl -b /tmp/mod.txt -H 'Content-Type: application/json' -d '{"submittedAt":"<fr
 
 Moderators can't review their own posts. If the writer edited the post since the list was loaded, the decision is refused (`ChangedDuringReview`): list again and review the new version.
 
-**Upload a video.** Open **Upload video** in the header (http://localhost:5173/videos/upload). It's there for Mentors, Specialists and Admins; uploading also needs what posting needs (a verified email and the house rules accepted: see **Try posting**). Locally the API uses its stand-in video service (`Video:Provider=Local`): the file is saved to a temporary folder, and "processing" finishes on its own about 3 seconds later with a placeholder thumbnail. Every video then waits for review. There's no review screen for videos yet; as a Moderator or Admin:
+**Upload a video.** Open **Upload video** in the header (http://localhost:5173/videos/upload). It's there for every member (Parents included); every video waits for a Moderator or Admin before others see it. Uploading also needs what posting needs (a verified email and the house rules accepted: see **Try posting**). Pick the community it's for (only ones you've joined; a community's page has **Upload a video** with it chosen). Locally the API uses its stand-in video service (`Video:Provider=Fake`): the browser uploads to the API's own tus stand-in (`/api/v1/dev/tusupload`, set by `Video:FakeUploadUrl` in `appsettings.Development.json`), which throws the file away, and "processing" finishes on its own about 3 seconds later. The thumbnail doesn't load locally. Every video then waits for review. There's no review screen for videos yet; as a Moderator or Admin:
 
 ```sh
 curl -b /tmp/mod.txt http://localhost:5190/api/v1/moderation/videos
@@ -238,7 +238,7 @@ What it creates, what it costs, and what isn't set up yet (real video uploads, e
 | "Verify your email address to post" | Email verification is off, so new accounts are unverified. Mark yours verified with the SQL under **Try posting** (section 3). |
 | "We couldn't load the house rules" | The house-rules endpoints aren't built yet. Accept them with the SQL under **Try posting** (section 3). |
 | Other people can't see my post | It's waiting for review ("Awaiting review"): screening flagged it, or `Posting:ReviewAllPosts` is on. A Moderator approves it (section 3). |
-| No **Upload video** link | Only Mentors, Specialists and Admins can upload. An Admin gives the role with `PUT /api/v1/users/{id}/roles`. |
+| No **Upload video** link | Your account has no community role yet (a Mentor or Specialist waiting for approval). An Admin gives the role with `PUT /api/v1/users/{id}/roles`. |
 | "Read and accept the house rules before uploading" or "Verify your email address to upload videos" | Uploading needs what posting needs: use the SQL under **Try posting** (section 3). |
 | A video stays on "Processing" | With the local stand-in it finishes about 3 seconds after the upload, unless the API restarted in between (start a new upload). With Cloudflare, check the webhook address is public and `Video__Cloudflare__WebhookSecret` matches. |
 | API won't start: "Video:Provider is Cloudflare but these settings are missing" | Set the named `Video__Cloudflare__*` variables, or use `Video__Provider=Local`. |

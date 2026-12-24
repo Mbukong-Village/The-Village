@@ -33,11 +33,14 @@ param appServiceSku string = 'B1'
 var suffix = uniqueString(resourceGroup().id)
 var acrName = take('${replace(appName, '-', '')}${suffix}', 50)
 var vaultName = take('kv-${appName}-${suffix}', 24)
+var storageName = take('st${replace(appName, '-', '')}${suffix}', 24)
 var image = '${acr.properties.loginServer}/village:${imageTag}'
 var kvRef = 'https://${vaultName}${environment().suffixes.keyvaultDns}/secrets'
 // Built-in roles.
 var acrPullRole = '7f951dda-4ed3-4680-a7ca-43fe172d538d'
 var kvSecretsUserRole = '4633458b-17de-408a-b874-0445c86b69e6'
+// Read, write and delete blobs, and get the user delegation key that signs short-lived picture links.
+var blobDataContributorRole = 'ba92f5b4-2d11-453d-a403-e96b0029c9fe'
 
 resource acr 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
   name: acrName
@@ -100,6 +103,42 @@ resource demoSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (demo) {
   properties: { value: demoPassword }
 }
 
+// Pictures in posts and comments (SPEC.md "Pictures in posts and comments"): a private container,
+// reached only with the app's managed identity (no account keys, no public access). The app hands out
+// read-only links signed with a user delegation key that last 15 minutes. Deleted pictures are gone at
+// once: no soft delete or versions, so a parent's deleted photo of their child isn't kept.
+resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+  name: storageName
+  location: location
+  kind: 'StorageV2'
+  sku: { name: 'Standard_LRS' }
+  properties: {
+    accessTier: 'Hot'
+    allowBlobPublicAccess: false
+    allowSharedKeyAccess: false
+    defaultToOAuthAuthentication: true
+    minimumTlsVersion: 'TLS1_2'
+    supportsHttpsTrafficOnly: true
+    allowCrossTenantReplication: false
+  }
+}
+
+resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01' = {
+  parent: storage
+  name: 'default'
+  properties: {
+    deleteRetentionPolicy: { enabled: false }
+    containerDeleteRetentionPolicy: { enabled: false }
+    isVersioningEnabled: false
+  }
+}
+
+resource imagesContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: blobService
+  name: 'images'
+  properties: { publicAccess: 'None' }
+}
+
 resource plan 'Microsoft.Web/serverfarms@2023-12-01' = {
   name: 'plan-${appName}-${suffix}'
   location: location
@@ -117,6 +156,9 @@ var baseSettings = [
   { name: 'Admin__Emails__0', value: adminEmail }
   { name: 'App__WebBaseUrl', value: 'https://${appName}-${suffix}.azurewebsites.net' }
   { name: 'Video__Provider', value: 'Fake' }
+  { name: 'Images__Store', value: 'Azure' }
+  { name: 'Images__BlobServiceUri', value: storage.properties.primaryEndpoints.blob }
+  { name: 'Images__Container', value: imagesContainer.name }
 ]
 var demoSettings = demo ? [
   { name: 'Demo__Enabled', value: 'true' }
@@ -167,6 +209,17 @@ resource webReadsSecrets 'Microsoft.Authorization/roleAssignments@2022-04-01' = 
   }
 }
 
+resource webUsesPictures 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: storage
+  name: guid(storage.id, web.id, blobDataContributorRole)
+  properties: {
+    principalId: web.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataContributorRole)
+  }
+}
+
 output registryName string = acr.name
+output storageAccountName string = storage.name
 output webAppName string = web.name
 output url string = 'https://${web.properties.defaultHostName}'

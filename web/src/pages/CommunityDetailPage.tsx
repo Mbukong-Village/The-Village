@@ -76,6 +76,9 @@ function Detail({ id }: { id: string }) {
         )}
         <div className="community-detail-actions">
           <span className="member-count">{memberCountText(c.memberCount)}</span>
+          {c.isMember && (
+            <Link to={`/videos/upload?community=${encodeURIComponent(c.id)}`} className="btn btn-secondary">Upload a video</Link>
+          )}
           {c.isMember ? (
             <button type="button" className="btn btn-secondary" onClick={() => setConfirming(true)}>Leave</button>
           ) : c.myStatus === 'notEligible' ? null : (

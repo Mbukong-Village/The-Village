@@ -16,6 +16,7 @@ import { ReportDialog } from '../components/ReportDialog'
 import { Skeleton } from '../components/Skeleton'
 import { canUseCommunities } from '../lib/communityAccess'
 import { friendlyError } from '@village/client/lib/errors'
+import { PostImages } from '../components/PostImages'
 import { PostLabels, PostStatusNote } from '../components/PostStatus'
 import { actionsFor, commentCountText, isPublished, postError, postPath, timeAgo } from '@village/client/lib/postText'
 import { useLoad } from '../lib/useLoad'
@@ -236,8 +237,9 @@ function PostView({ post, setPost, communityName, onMessage, onGone }: {
               : 'Your post was updated.' })
           }} />
       ) : (
-        <p className="post-body post-body-full">{post.body}</p>
+        post.body && <p className="post-body post-body-full">{post.body}</p>
       )}
+      <PostImages images={post.images} owner={`${name}'s post`} />
       <PostStatusNote post={post} />
 
       <footer className="post-actions">
@@ -480,13 +482,22 @@ function CommentItem({ comment, onLike, onAction, ref }: {
           {comment.editedAt && <> · Edited</>}
         </span>
         {comment.isPending && <span className="post-pending">Awaiting review</span>}
+        {comment.isRejected && <span className="post-pending post-rejected">Not approved</span>}
         <ActionsMenu label={`More actions for ${name}'s comment`} items={actionsFor(comment.isMine, 'comment', name)}
           onSelect={onAction} />
       </header>
-      <p className="post-body">{comment.body}</p>
+      {comment.body && <p className="post-body">{comment.body}</p>}
+      <PostImages images={comment.images} owner={`${name}'s comment`} />
       {comment.isPending
         ? <p className="post-pending-note">Only you can see this until a moderator has checked it.</p>
-        : <LikeButton liked={comment.isLiked} count={comment.likeCount} what={`${name}'s comment`} onToggle={onLike} />}
+        : comment.isRejected
+          ? (
+            <div className="post-pending-note">
+              <p>A moderator didn't approve this comment, so only you can see it. Edit it to send it for review again.</p>
+              {comment.rejectionReason && <p>Reason: {comment.rejectionReason}</p>}
+            </div>
+          )
+          : <LikeButton liked={comment.isLiked} count={comment.likeCount} what={`${name}'s comment`} onToggle={onLike} />}
     </article>
   )
 }

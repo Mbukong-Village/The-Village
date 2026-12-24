@@ -4,10 +4,12 @@ import type { FamilyApi } from './familyApi'
 import type { PostApi } from './postApi'
 import type { ModerationApi } from './moderationApi'
 import type { VideoApi } from './videoApi'
+import { sendImage } from './uploadFile'
 import {
   ApiError, type Child, type ChildRequest, type Community, type CommunityPage, type CommunityQuery, type Dashboard, type FamilyGroups, type Me, type RegisterRequest,
   type RegisterResult,  type UpdateProfileRequest, type HouseRules, type Post, type PostPage, type PostRequest,
   type ReportReason, type Comment, type CommentLike, type CommentPage, type PostLike, type ReviewDecision, type ReviewQueue,
+  type CommentReviewDecision, type CommentReviewQueue, type PostImage,
   type StartUploadRequest, type Video, type VideoUploadStart,
 } from './types'
 
@@ -88,6 +90,14 @@ export function createApiClient(
       request<ReviewDecision>('POST', `/moderation/posts/${encodeURIComponent(id)}/approve`, { submittedAt }),
     rejectPost: (id: string, submittedAt: string, reason?: string) =>
       request<ReviewDecision>('POST', `/moderation/posts/${encodeURIComponent(id)}/reject`, { submittedAt, reason }),
+    commentReviewQueue: (cursor?: string | null) =>
+      request<CommentReviewQueue>('GET', `/moderation/comments${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
+    approveComment: (id: string, submittedAt: string) =>
+      request<CommentReviewDecision>('POST', `/moderation/comments/${encodeURIComponent(id)}/approve`, { submittedAt }),
+    rejectComment: (id: string, submittedAt: string, reason?: string) =>
+      request<CommentReviewDecision>('POST', `/moderation/comments/${encodeURIComponent(id)}/reject`, { submittedAt, reason }),
+    uploadImage: (file: File, onProgress?: (sent: number, total: number) => void, signal?: AbortSignal) =>
+      sendImage<PostImage>(`${baseUrl.replace(/\/+$/, '')}/api/v1/images`, file, onProgress, signal),
     publishTeamPost: (communityId: string, body: string) =>
       request<Post>('POST', `/admin/communities/${encodeURIComponent(communityId)}/team-posts`, { body }),
 

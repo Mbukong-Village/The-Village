@@ -17,14 +17,14 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224004615_RulesText";
+    public override string LastMigrationId => "20261224021011_HouseRulesVersion2";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder
             .HasAnnotation("Npgsql:CollationDefinition:natural_sort", "und-u-kn-true,und-u-kn-true,icu,True")
-            .HasAnnotation("ProductVersion", "11.0.0")
+            .HasAnnotation("ProductVersion", "11.0.1")
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
@@ -863,6 +863,90 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("community_membership_events");
             });
 
+        modelBuilder.Entity("Api.Data.Entities.ContentImage", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset?>("AttachedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("attached_at");
+
+                b.Property<long>("Bytes")
+                    .HasColumnType("bigint")
+                    .HasColumnName("bytes");
+
+                b.Property<Guid?>("CommentId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("comment_id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<DateTimeOffset?>("DeclaredAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("declared_at");
+
+                b.Property<int>("Height")
+                    .HasColumnType("integer")
+                    .HasColumnName("height");
+
+                b.Property<int>("Position")
+                    .HasColumnType("integer")
+                    .HasColumnName("position");
+
+                b.Property<Guid?>("PostId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("post_id");
+
+                b.Property<DateTimeOffset?>("RemovedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("removed_at");
+
+                b.Property<int>("ThumbnailHeight")
+                    .HasColumnType("integer")
+                    .HasColumnName("thumbnail_height");
+
+                b.Property<int>("ThumbnailWidth")
+                    .HasColumnType("integer")
+                    .HasColumnName("thumbnail_width");
+
+                b.Property<Guid>("UploaderId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("uploader_id");
+
+                b.Property<int>("Width")
+                    .HasColumnType("integer")
+                    .HasColumnName("width");
+
+                b.HasKey("Id")
+                    .HasName("pk_content_images");
+
+                b.HasIndex(new[] { "CommentId" }, "ix_content_images_comment")
+                    .HasDatabaseName("ix_content_images_comment")
+                    .HasFilter("comment_id IS NOT NULL");
+
+                b.HasIndex(new[] { "PostId", "Position" }, "ix_content_images_post")
+                    .HasDatabaseName("ix_content_images_post")
+                    .HasFilter("post_id IS NOT NULL");
+
+                b.HasIndex(new[] { "CreatedAt" }, "ix_content_images_unattached")
+                    .HasDatabaseName("ix_content_images_unattached")
+                    .HasFilter("post_id IS NULL AND comment_id IS NULL AND removed_at IS NULL");
+
+                b.HasIndex(new[] { "UploaderId", "CreatedAt" }, "ix_content_images_uploader")
+                    .HasDatabaseName("ix_content_images_uploader");
+
+                b.ToTable("content_images", t =>
+                    {
+                        t.HasCheckConstraint("ck_content_images_one_owner", "post_id IS NULL OR comment_id IS NULL");
+
+                        t.HasCheckConstraint("ck_content_images_position", "position BETWEEN 0 AND 3");
+                    });
+            });
+
         modelBuilder.Entity("Api.Data.Entities.ContentReport", b =>
             {
                 b.Property<Guid>("Id")
@@ -1043,6 +1127,12 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                         Version = 1,
                         PublishedAt = new DateTimeOffset(new DateTime(2026, 12, 9, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                         Text = "The Village house rules\n\n1. Be kind. Disagree with ideas, never with people. No bullying, shaming or name-calling.\n2. Keep children safe and private. Don't share a child's full name, school, address, photos or anything else that could identify them, whether they're yours or someone else's.\n3. Keep it about parenting and family life. No selling, advertising or spam.\n4. Share experience, not diagnoses. Tips from other parents don't replace advice from a doctor, health visitor or other professional. In an emergency, call your local emergency number.\n5. Respect privacy. What people share here stays here: don't screenshot it or post it elsewhere.\n6. Report, don't retaliate. If something doesn't feel right, use Report and our moderators will look at it.\n\nBreaking these rules can mean your posts are removed or your account is suspended."
+                    },
+                    new
+                    {
+                        Version = 2,
+                        PublishedAt = new DateTimeOffset(new DateTime(2026, 12, 24, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                        Text = "The Village house rules\n\n1. Be kind. Disagree with ideas, never with people. No bullying, shaming or name-calling.\n2. Keep children safe and private. Share a picture of a child only if they're your own or you have their parent's permission, and tick the box that says so; a moderator checks every picture before anyone else sees it. Never share a child's full name, school, address or anything else that shows who they are or where to find them, in words or in a picture (a school badge, a street sign, a house number).\n3. Keep it about parenting and family life. No selling, advertising or spam.\n4. Share experience, not diagnoses. Tips from other parents don't replace advice from a doctor, health visitor or other professional. In an emergency, call your local emergency number.\n5. Respect privacy. What people share here stays here: don't screenshot it or post it elsewhere.\n6. Report, don't retaliate. If something doesn't feel right, use Report and our moderators will look at it.\n\nBreaking these rules can mean your posts are removed or your account is suspended."
                     });
             });
 
@@ -1765,6 +1855,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("boolean")
                     .HasColumnName("flagged_by_screening");
 
+                b.Property<int>("ImageCount")
+                    .HasColumnType("integer")
+                    .HasColumnName("image_count");
+
                 b.Property<int>("LikeCount")
                     .HasColumnType("integer")
                     .HasColumnName("like_count");
@@ -1823,9 +1917,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("posts", t =>
                     {
-                        t.HasCheckConstraint("ck_posts_body", "char_length(btrim(body)) >= 1");
+                        t.HasCheckConstraint("ck_posts_body", "char_length(btrim(body)) >= 1 OR image_count > 0");
 
                         t.HasCheckConstraint("ck_posts_counts", "like_count >= 0 AND comment_count >= 0");
+
+                        t.HasCheckConstraint("ck_posts_image_count", "image_count BETWEEN 0 AND 4");
                     });
             });
 
@@ -1858,6 +1954,14 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("edited_at");
 
+                b.Property<bool>("FlaggedByScreening")
+                    .HasColumnType("boolean")
+                    .HasColumnName("flagged_by_screening");
+
+                b.Property<int>("ImageCount")
+                    .HasColumnType("integer")
+                    .HasColumnName("image_count");
+
                 b.Property<int>("LikeCount")
                     .HasColumnType("integer")
                     .HasColumnName("like_count");
@@ -1866,11 +1970,28 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("post_id");
 
+                b.Property<string>("RejectionReason")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("rejection_reason");
+
+                b.Property<DateTimeOffset?>("ReviewedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("reviewed_at");
+
+                b.Property<Guid?>("ReviewedById")
+                    .HasColumnType("uuid")
+                    .HasColumnName("reviewed_by_id");
+
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasMaxLength(20)
                     .HasColumnType("character varying(20)")
                     .HasColumnName("status");
+
+                b.Property<DateTimeOffset?>("SubmittedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("submitted_at");
 
                 b.Property<uint>("xmin")
                     .IsConcurrencyToken()
@@ -1888,13 +2009,19 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_post_comments_deleted")
                     .HasFilter("deleted_at IS NOT NULL");
 
+                b.HasIndex(new[] { "SubmittedAt", "Id" }, "ix_post_comments_review_queue")
+                    .HasDatabaseName("ix_post_comments_review_queue")
+                    .HasFilter("status = 'Pending' AND deleted_at IS NULL");
+
                 b.HasIndex(new[] { "PostId", "CreatedAt", "Id" }, "ix_post_comments_thread")
                     .HasDatabaseName("ix_post_comments_thread")
                     .HasFilter("deleted_at IS NULL");
 
                 b.ToTable("post_comments", t =>
                     {
-                        t.HasCheckConstraint("ck_post_comments_body", "char_length(btrim(body)) >= 1");
+                        t.HasCheckConstraint("ck_post_comments_body", "char_length(btrim(body)) >= 1 OR image_count > 0");
+
+                        t.HasCheckConstraint("ck_post_comments_image_count", "image_count BETWEEN 0 AND 1");
                     });
             });
 
@@ -3409,6 +3536,28 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_community_membership_events_users_user_id");
+            });
+
+        modelBuilder.Entity("Api.Data.Entities.ContentImage", b =>
+            {
+                b.HasOne("Api.Data.Entities.PostComment", null)
+                    .WithMany()
+                    .HasForeignKey("CommentId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .HasConstraintName("fk_content_images_post_comments_comment_id");
+
+                b.HasOne("Api.Data.Entities.Post", null)
+                    .WithMany()
+                    .HasForeignKey("PostId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .HasConstraintName("fk_content_images_posts_post_id");
+
+                b.HasOne("Api.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UploaderId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_content_images_users_uploader_id");
             });
 
         modelBuilder.Entity("Api.Data.Entities.ContentReport", b =>

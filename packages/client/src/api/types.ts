@@ -185,6 +185,16 @@ export interface PublicProfile {
   displayName: string
 }
 
+/** A picture in a post or comment. The links are short-lived (about 15 minutes): load the item again for new ones. */
+export interface PostImage {
+  id: string
+  width: number
+  height: number
+  url: string // at most 2048 px on the longer side
+  thumbnailUrl: string // at most 400 px
+  expiresAt: string
+}
+
 export interface Post {
   id: string
   communityId: string
@@ -201,6 +211,7 @@ export interface Post {
   isRejected: boolean // a moderator turned it down ("Not approved"): only its author sees it
   rejectionReason: string | null // only ever sent to the author
   isTeam: boolean // written by the Community Team (an Admin): shown with a badge, can't be blocked
+  images: PostImage[] // in order; a post with pictures waits for a moderator
 }
 
 // The review queue (Moderators and Admins: /moderation/posts).
@@ -214,6 +225,33 @@ export interface ReviewItem {
   editedAt: string | null
   submittedAt: string // the version under review: send it back with the decision
   flaggedByScreening: boolean
+  images: PostImage[]
+}
+
+// The comment review queue (/moderation/comments): comments with a picture, or flagged by screening.
+export interface CommentReviewItem {
+  id: string
+  postId: string
+  communityId: string
+  communityName: string
+  author: PublicProfile
+  body: string
+  postBody: string // the post it answers, for context
+  createdAt: string
+  editedAt: string | null
+  submittedAt: string
+  flaggedByScreening: boolean
+  images: PostImage[]
+}
+
+export interface CommentReviewQueue {
+  items: CommentReviewItem[]
+  nextCursor: string | null
+}
+
+export interface CommentReviewDecision {
+  commentId: string
+  status: 'published' | 'rejected'
 }
 
 export interface ReviewQueue {
@@ -231,10 +269,16 @@ export interface PostPage {
   nextCursor: string | null // pass back for the next 20
 }
 
-/** confirmed: post even though personal details were found (after PersonalDetailsWarning). */
+/**
+ * confirmed: post even though personal details were found (after PersonalDetailsWarning).
+ * imageIds: pictures from uploadImage, in order (4 on a post, 1 on a comment; new posts and comments
+ * only); childDeclaration: "any child shown is my own or I have permission", required with pictures.
+ */
 export interface PostRequest {
   body: string
   confirmed?: boolean
+  imageIds?: string[]
+  childDeclaration?: boolean
 }
 
 export interface Comment {
@@ -248,6 +292,9 @@ export interface Comment {
   isLiked: boolean
   isMine: boolean
   isPending: boolean // awaiting review: only its author sees it
+  isRejected: boolean // only its author sees it
+  rejectionReason: string | null
+  images: PostImage[]
 }
 
 export interface CommentPage {
@@ -302,6 +349,8 @@ export interface Video {
 }
 
 export interface StartUploadRequest {
+  /** The community the video is shared in: one the uploader has joined. */
+  communityId: string
   title: string
   description?: string
   fileName: string
@@ -314,8 +363,10 @@ export interface StartUploadRequest {
 
 export interface VideoUploadStart {
   video: Video
-  /** One-time address for the file itself (a multipart POST with the field "file"). */
+  /** One-time address for the file itself, with how to send it (tus) and the signed headers that allow it. */
   uploadUrl: string
+  protocol: string
+  uploadHeaders: Record<string, string>
   uploadExpiresAt: string
 }
 

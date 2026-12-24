@@ -53,6 +53,9 @@
   --content-width: 30rem;
   --page-width: 72rem;
   --video-page-width: 46rem;     /* one video and its comments */
+  --photo-single-width: 28rem;   /* one picture in a post or comment */
+  --photo-max-height: 24rem;     /* a thumbnail in the grid */
+  --photo-preview-size: 4rem;    /* a chosen photo while writing */
   --text-measure: 34rem;          /* comfortable line length for the hero line */
   --column-min: 14rem;            /* narrowest column in the roles band */
   --indicator-width: 2.25rem;     /* headline indicator bars */

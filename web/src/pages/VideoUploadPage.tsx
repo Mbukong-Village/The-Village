@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ApiError, type Video } from '@village/client/api/types'
+import { Link, useSearchParams } from 'react-router'
+import { ApiError, type Community, type Video } from '@village/client/api/types'
+import { communityApi } from '../api/communityApi'
 import { videoApi } from '../api/videoApi'
 import { UploadError } from '@village/client/api/uploadFile'
 import { useAuth } from '../auth/AuthContext'
@@ -12,6 +14,9 @@ import {
 } from '@village/client/lib/videoRules'
 import { SIZE_TEXT, TYPES_TEXT, announcedPercent, failureText, fileProblemText, videoError } from '@village/client/lib/videoText'
 import { StaffOnly } from './ModerationPage'
+import { Skeleton } from '../components/Skeleton'
+import { friendlyError } from '@village/client/lib/errors'
+import { useLoad } from '../lib/useLoad'
 
 /** How often the page asks whether processing has finished. */
 const POLL_MS = import.meta.env.MODE === 'test' ? 20 : 5000
@@ -23,13 +28,14 @@ type Stage =
   | { name: 'done'; video: Video }
   | { name: 'failed'; message: string }
 
-type FieldErrors = Partial<Record<'file' | 'title' | 'description' | 'rights', string>>
+type FieldErrors = Partial<Record<'community' | 'file' | 'title' | 'description' | 'rights', string>>
 
 // /videos/upload (SPEC.md Sprint 5, stories 43–45): the file goes straight from the browser to the
 // video service with a one-time address; then the page follows the video until it waits for review.
+// Every video is shared in one community the uploader has joined (?community= picks it).
 export function VideoUploadPage() {
   const { user } = useAuth()
-  if (user && !canUploadVideos(user)) return <StaffOnly title="Upload a video" text="Only Mentors, Specialists and Admins can upload videos." />
+  if (user && !canUploadVideos(user)) return <StaffOnly title="Upload a video" text="Only members of The Village's communities can upload videos." />
   return (
     <main className="dashboard">
       <header className="dashboard-header"><h1>Upload a video</h1></header>
@@ -39,6 +45,33 @@ export function VideoUploadPage() {
 }
 
 function UploadPanel() {
+  const joined = useLoad('mine', () => communityApi.myCommunities())
+  if (joined.loading) return <section className="panel" aria-busy="true"><Skeleton lines={4} /></section>
+  if (joined.error) {
+    return (
+      <section className="panel">
+        <Alert kind="error">{friendlyError(joined.error)}</Alert>
+        <div className="panel-actions"><Button type="button" variant="secondary" onClick={joined.retry}>Try again</Button></div>
+      </section>
+    )
+  }
+  if (!joined.data!.length) {
+    return (
+      <section className="panel" aria-labelledby="upload-form-heading">
+        <h2 id="upload-form-heading">Join a community first</h2>
+        <p>Every video is shared in a community. Join one, then come back to upload.</p>
+        <div className="panel-actions"><Link to="/communities?tab=discover" className="btn btn-primary">Discover communities</Link></div>
+      </section>
+    )
+  }
+  return <UploadForm communities={joined.data!} />
+}
+
+function UploadForm({ communities }: { communities: Community[] }) {
+  const [params] = useSearchParams()
+  const asked = params.get('community')
+  const [communityId, setCommunityId] = useState(() =>
+    communities.find((c) => c.id === asked)?.id ?? (communities.length === 1 ? communities[0].id : ''))
   const [stage, setStage] = useState<Stage>({ name: 'form' })
   const [file, setFile] = useState<File>()
   const [title, setTitle] = useState('')
@@ -74,6 +107,7 @@ function UploadPanel() {
 
   function validate(): FieldErrors {
     const e: FieldErrors = {}
+    if (!communityId) e.community = 'Choose the community to share your video in.'
     if (!file) e.file = `Choose a video (${TYPES_TEXT}, up to ${SIZE_TEXT}).`
     else if (checkVideoFile(file)) e.file = fileProblemText(checkVideoFile(file)!)
     const titleLength = textLength(cleanText(title))
@@ -88,21 +122,21 @@ function UploadPanel() {
     setFormError(undefined)
     const found = validate()
     setErrors(found)
-    const first = (['file', 'title', 'description', 'rights'] as const).find((k) => found[k])
+    const first = (['community', 'file', 'title', 'description', 'rights'] as const).find((k) => found[k])
     if (first) return document.getElementById(`video-${first}`)?.focus()
 
     setBusy(true)
     let videoId: string | undefined
     try {
       const start = await videoApi.startUpload({
-        title, description: description || undefined, fileName: file!.name, contentType: videoContentType(file!)!,
+        communityId, title, description: description || undefined, fileName: file!.name, contentType: videoContentType(file!)!,
         sizeBytes: file!.size, confirmedRights: rights, confirmed,
       })
       videoId = start.video.id
       setConfirmDetails(false)
       abort.current = new AbortController()
       setStage({ name: 'uploading', percent: 0 })
-      await videoApi.sendFile(start.uploadUrl, file!, (sent, total) =>
+      await videoApi.sendFile(start, file!, (sent, total) =>
         setStage({ name: 'uploading', percent: total > 0 ? Math.min(100, Math.floor((sent / total) * 100)) : 0 }), abort.current.signal)
       const video = await videoApi.finishUpload(videoId)
       setStage(video.status === 'failed' ? { name: 'failed', message: failureText(video.failureCode) }
@@ -203,6 +237,15 @@ function UploadPanel() {
             </Button>
           </div>
         )}
+        <div className="field">
+          <label htmlFor="video-community">Community</label>
+          <select id="video-community" value={communityId} onChange={(e) => setCommunityId(e.target.value)} disabled={busy}
+            aria-invalid={errors.community ? true : undefined} aria-describedby={errors.community ? 'video-community-error' : undefined}>
+            <option value="">Choose a community</option>
+            {communities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          {errors.community && <p id="video-community-error" className="field-error">{errors.community}</p>}
+        </div>
         <div className="field">
           <label htmlFor="video-file">Video file</label>
           <input id="video-file" ref={fileInput} type="file" accept={VIDEO_ACCEPT} disabled={busy}

@@ -12,6 +12,7 @@ public enum PostingError
     NotAuthor, NotModerator, BodyEmpty, BodyTooLong, ContentBlocked, PersonalDetailsWarning,
     PostLocked, PostAwaitingReview, CannotBlockSelf, RateLimited,
     PostRejected, NotAwaitingReview, ChangedDuringReview, CannotReviewOwn, ReasonTooLong, CannotBlockTeam,
+    TooManyImages, ImagesNotDeclared, ImageNotAvailable, CannotReportOwn, ReportReasonInvalid, NoteTooLong,
 }
 
 // What screening means for a save: publish, hold for a Moderator, refuse, or ask the author to
@@ -87,6 +88,26 @@ public static partial class PostingRules
         return cleaned.Error == PostingError.BodyTooLong ? new CleanedText(null, PostingError.ReasonTooLong) : cleaned;
     }
 
+    // Pictures (SPEC.md "Pictures in posts and comments"): at most `max` (4 on a post, 1 on a comment), and
+    // only with the writer's declaration that any child shown is their own or they have permission.
+    public static PostingError? CheckImages(int count, int max, bool declared) =>
+        count > max ? PostingError.TooManyImages
+        : count > 0 && !declared ? PostingError.ImagesNotDeclared
+        : null;
+
+    // Text is optional when there are pictures; otherwise as Clean.
+    public static CleanedText CleanBody(string? raw, int max, bool hasImages)
+    {
+        var cleaned = Clean(raw, max);
+        return cleaned.Error == PostingError.BodyEmpty && hasImages ? new CleanedText("", null) : cleaned;
+    }
+
+    // Report reasons, as for videos.
+    public static PostingError? CheckReport(string? reason, string? note) =>
+        reason is null || !Api.Videos.VideoRules.ReportReasons.Contains(reason.Trim().ToLowerInvariant()) ? PostingError.ReportReasonInvalid
+        : note is not null && note.Trim().Length > ContentReport.MaxNoteLength ? PostingError.NoteTooLong
+        : null;
+
     public static PostingError? CanChange(Guid userId, Guid authorId) => userId == authorId ? null : PostingError.NotAuthor;
 
     // Blocked is refused even if confirmed; personal details need confirming before anything else;
@@ -100,7 +121,8 @@ public static partial class PostingRules
     // What a save leads to. Pending when screening flags it, when every post is reviewed (reviewAll:
     // new posts and edits alike, so an approved post can't be changed unseen), or when a rejected
     // item is edited (it goes back for review). Otherwise a new item is Published and an edit keeps
-    // its status, so editing can't take an item out of review. Comments never pass reviewAll.
+    // its status, so editing can't take an item out of review. Comments pass reviewAll only when they
+    // have a picture; new posts with pictures pass it too (every picture is reviewed).
     public static ContentStatus StatusFor(ScreenAction action, ContentStatus? current = null, bool reviewAll = false) =>
         action == ScreenAction.HoldForReview || reviewAll || current == ContentStatus.Rejected
             ? ContentStatus.Pending

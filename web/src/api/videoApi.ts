@@ -8,4 +8,4 @@ export type { VideoApi }
 
 export const videoApi: VideoApi = import.meta.env.MODE === 'test'
   ? stubVideoApi
-  : { ...createApiClient(apiBaseUrl), sendFile: (url, file, onProgress, signal) => uploadFile(url, file, onProgress, signal) }
+  : { ...createApiClient(apiBaseUrl), sendFile: (target, file, onProgress, signal) => uploadFile(target, file, onProgress, signal) }
