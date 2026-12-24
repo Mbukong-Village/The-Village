@@ -1,6 +1,7 @@
 import { screen, waitFor } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
-import { DEMO, renderApp } from './test/renderApp'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { authApi } from './api/authApi'
+import { DEMO, greetingFor, renderApp } from './test/renderApp'
 
 async function logIn(user: ReturnType<typeof renderApp>['user'], email: string, password: string) {
   await user.type(await screen.findByLabelText('Email'), email)
@@ -10,14 +11,19 @@ async function logIn(user: ReturnType<typeof renderApp>['user'], email: string, 
 
 describe('signing in and out', () => {
   it('sends signed-out visitors to the login page', async () => {
-    renderApp('/')
+    renderApp('/home')
     expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument()
   })
 
-  it('logs in and shows the user’s name on Home', async () => {
-    const { user } = renderApp('/')
+  it('logs in to the video feed on Home, with the family dashboard a link away', async () => {
+    const { user, router } = renderApp('/login')
     await logIn(user, DEMO.email, DEMO.password)
-    expect(await screen.findByRole('heading', { name: `Welcome, ${DEMO.displayName}!` })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Videos from your communities' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/home')
+
+    await user.click(screen.getByRole('link', { name: 'Family' }))
+    expect(await screen.findByRole('heading', { name: greetingFor(DEMO.displayName) })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/dashboard')
   })
 
   it('shows a friendly message for a wrong password', async () => {
@@ -34,8 +40,10 @@ describe('signing in and out', () => {
   })
 
   it('logs out back to the login page', async () => {
-    const { user } = renderApp('/')
+    const { user } = renderApp('/login')
     await logIn(user, DEMO.email, DEMO.password)
+    await screen.findByRole('heading', { name: 'Videos from your communities' })
+    await user.click(screen.getByRole('link', { name: 'Family' }))
     await user.click(await screen.findByRole('button', { name: 'Log out' }))
     expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument()
   })
@@ -80,20 +88,49 @@ describe('registration and profile setup', () => {
     expect(await screen.findByText(/already exists\. Try logging in instead/)).toBeInTheDocument()
   })
 
-  it('registers, then sends a new user through profile setup to Home', async () => {
-    const { user } = renderApp('/register')
+  it('registers, signs the new user straight in, then goes through profile setup to the family dashboard', async () => {
+    const { user, router } = renderApp('/register')
     await fillRegister(user, 'new@village.test', '1990-01-01')
-    expect(await screen.findByRole('heading', { name: 'Check your email' })).toBeInTheDocument()
-
-    await user.click(screen.getByRole('link', { name: 'Go to log in' }))
-    await logIn(user, 'new@village.test', 'Str0ng!pass')
     expect(await screen.findByRole('heading', { name: 'Set up your profile' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/profile-setup')
+    expect(screen.queryByText(/Check your email/)).not.toBeInTheDocument()
 
     await user.type(screen.getByLabelText('First name'), 'Nia')
     await user.type(screen.getByLabelText('Last name'), 'Okafor')
     await user.type(screen.getByLabelText('Display name'), 'Nia O')
     await user.click(screen.getByRole('button', { name: 'Save and continue' }))
-    expect(await screen.findByRole('heading', { name: 'Welcome, Nia O!' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: greetingFor('Nia O') })).toBeInTheDocument()
+  })
+})
+
+describe('registration when the email must be verified', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  async function register(user: ReturnType<typeof renderApp>['user']) {
+    await user.type(await screen.findByLabelText('Email'), 'verify@village.test')
+    await user.type(screen.getByLabelText('Password'), 'Str0ng!pass')
+    await user.type(screen.getByLabelText('Confirm password'), 'Str0ng!pass')
+    await user.type(screen.getByLabelText('Date of birth'), '1990-01-01')
+    await user.click(screen.getByRole('radio', { name: /Parent/ }))
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+  }
+
+  it('asks the user to check their email and does not sign them in', async () => {
+    vi.spyOn(authApi, 'register').mockResolvedValue({ id: 'x', status: 'pending_verification' })
+    const login = vi.spyOn(authApi, 'login')
+    const { user } = renderApp('/register')
+    await register(user)
+    expect(await screen.findByRole('heading', { name: 'Check your email' })).toBeInTheDocument()
+    expect(login).not.toHaveBeenCalled()
+  })
+
+  it('points to the login page when signing in after sign-up fails', async () => {
+    vi.spyOn(authApi, 'register').mockResolvedValue({ id: 'x', status: 'active' })
+    vi.spyOn(authApi, 'login').mockRejectedValue(new Error('offline'))
+    const { user } = renderApp('/register')
+    await register(user)
+    expect(await screen.findByRole('heading', { name: 'Your account is ready' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Go to log in' })).toHaveAttribute('href', '/login')
   })
 })
 
@@ -133,5 +170,20 @@ describe('password reset', () => {
   it('explains an incomplete link', async () => {
     renderApp('/reset-password?email=demo%40village.test')
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('invalid, incomplete or has expired'))
+  })
+})
+
+describe('when the API cannot be reached', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('says so with Try again, instead of showing the login page', async () => {
+    vi.spyOn(authApi, 'getMe').mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    const { user } = renderApp('/home')
+
+    expect(await screen.findByRole('heading', { name: "We can't reach The Village" })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Log in' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument()
   })
 })

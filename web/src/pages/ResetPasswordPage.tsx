@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { authApi } from '../api/authApi'
-import { ApiError } from '../api/types'
+import { ApiError } from '@village/client/api/types'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { PasswordChecklist } from '../components/PasswordChecklist'
 import { TextField } from '../components/TextField'
-import { fieldErrorsFrom, friendlyError } from '../lib/errors'
+import { fieldErrorsFrom, friendlyError } from '@village/client/lib/errors'
 import { useForm } from '../lib/useForm'
-import { confirmError, newPasswordError } from '../lib/validators'
+import { confirmError, newPasswordError } from '@village/client/lib/validators'
 
 // Opened from the emailed link: /reset-password?email=…&token=…
 export function ResetPasswordPage() {

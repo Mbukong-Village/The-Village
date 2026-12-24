@@ -1,7 +1,9 @@
 using System.Text;
+using Api.Accounts;
 using Api.Auth;
 using Api.Data;
 using Api.Data.Entities;
+using Api.Posting;
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
@@ -30,11 +32,14 @@ public static class AuthEndpoints
         return api;
     }
 
-    // POST /auth/register: create a pending account, grant Parent or file a role request, send the verification link.
+    // POST /auth/register: create the account, grant Parent or file a role request. With
+    // Auth:RequireEmailVerification off the account is active at once and no link is sent, except to
+    // emails on the Admin list, which must still verify before they get Admin.
     private static async Task<IResult> Register(
         RegisterRequest req, UserManager<User> users, AppDbContext db,
-        IEmailSender<User> email, IOptions<AppSettings> app)
+        IEmailSender<User> email, IOptions<AppSettings> app, IOptions<AuthSettings> auth, AdminRoster admins)
     {
+        var mustVerify = auth.Value.RequireEmailVerification || admins.IsListed(req.Email ?? "");
         var errors = new Dictionary<string, string[]>();
         var roleName = Role.SelfSelectable.FirstOrDefault(r => string.Equals(r, req.Role, StringComparison.OrdinalIgnoreCase));
         if (roleName is null)
@@ -53,7 +58,7 @@ public static class AuthEndpoints
         {
             UserName = req.Email,
             Email = req.Email,
-            Status = UserStatus.Pending,
+            Status = mustVerify ? UserStatus.Pending : UserStatus.Active,
             CreatedAt = now,
             UpdatedAt = now,
         };
@@ -66,13 +71,18 @@ public static class AuthEndpoints
         db.Profiles.Add(new Profile { UserId = user.Id, DateOfBirth = req.DateOfBirth, CreatedAt = now, UpdatedAt = now });
 
         var role = await db.Roles.SingleAsync(r => r.Name == roleName);
+        // Parent is granted at once. Specialist waits for an Admin in role_requests. Mentor gets nothing yet:
+        // the person applies (Mentor applications, SPEC.md Sprint 7), which replaced role_requests for Mentors.
         if (roleName == Role.Parent)
             db.UserRoles.Add(new UserRole { UserId = user.Id, RoleId = role.Id, GrantedAt = now });
-        else
+        else if (roleName != Role.Mentor)
             db.RoleRequests.Add(new RoleRequest { UserId = user.Id, RoleId = role.Id, CreatedAt = now });
 
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+
+        if (!mustVerify)
+            return TypedResults.Created("/api/v1/users/me", new { user.Id, status = "active" });
 
         var token = Encode(await users.GenerateEmailConfirmationTokenAsync(user));
         var link = $"{app.Value.WebBaseUrl}/verify-email?userId={user.Id}&token={token}";
@@ -116,6 +126,8 @@ public static class AuthEndpoints
         if (await users.FindByEmailAsync(req.Email) is { } user)
         {
             user.LastLoginAt = DateTimeOffset.UtcNow;
+            // Accounts created while verification was required can log in once it's off: activate them.
+            if (user.Status == UserStatus.Pending) user.Status = UserStatus.Active;
             await users.UpdateAsync(user);
         }
 
@@ -126,19 +138,30 @@ public static class AuthEndpoints
     // POST /auth/refresh: swap a refresh token for new tokens (mobile).
     private static async Task<IResult> Refresh(
         RefreshRequest req, SignInManager<User> signIn, UserManager<User> users,
-        IOptionsMonitor<BearerTokenOptions> bearerOptions)
+        IOptionsMonitor<BearerTokenOptions> bearerOptions, IOptions<AuthSettings> auth, TimeProvider clock)
     {
         var protector = bearerOptions.Get(IdentityConstants.BearerScheme).RefreshTokenProtector;
         var ticket = protector.Unprotect(req.RefreshToken);
 
-        if (ticket?.Properties.ExpiresUtc is not { } expires || DateTimeOffset.UtcNow >= expires ||
+        if (ticket?.Properties.ExpiresUtc is not { } expires ||
             await signIn.ValidateSecurityStampAsync(ticket.Principal) is not { } user ||
             await users.IsLockedOutAsync(user))
         {
             return TypedResults.Challenge();
         }
 
+        // Roles are read now, so a Parent made Moderator drops to the short rule at the next refresh.
         var principal = await signIn.CreateUserPrincipalAsync(user);
+        var signedInAt = SessionLifetime.SignedInAt(ticket.Principal);
+        if (!SessionLifetime.RefreshAllowed(clock.GetUtcNow(), expires, signedInAt, SessionLifetime.IsLong(principal), auth.Value))
+            return TypedResults.Challenge();
+
+        // Keep the password sign-in time, so refreshing never extends a long session.
+        if (signedInAt is { } at && principal.Identity is System.Security.Claims.ClaimsIdentity identity)
+        {
+            identity.RemoveClaim(identity.FindFirst(SessionLifetime.SignedInClaim));
+            identity.AddClaim(SessionLifetime.SignedInClaimFor(at));
+        }
         return TypedResults.SignIn(principal, authenticationScheme: IdentityConstants.BearerScheme);
     }
 
@@ -160,10 +183,11 @@ public static class AuthEndpoints
 
     // POST /auth/forgot-password: same answer whether or not the account exists.
     private static async Task<IResult> ForgotPassword(
-        ForgotPasswordRequest req, UserManager<User> users, IEmailSender<User> email, IOptions<AppSettings> app)
+        ForgotPasswordRequest req, UserManager<User> users, IEmailSender<User> email, IOptions<AppSettings> app,
+        IOptions<AuthSettings> auth)
     {
         var user = await users.FindByEmailAsync(req.Email);
-        if (user is not null && await users.IsEmailConfirmedAsync(user))
+        if (user is not null && user.Id != TeamAccount.Id && user.Id != FormerMember.Id && (!auth.Value.RequireEmailVerification || await users.IsEmailConfirmedAsync(user)))
         {
             var token = Encode(await users.GeneratePasswordResetTokenAsync(user));
             var link = $"{app.Value.WebBaseUrl}/reset-password?email={Uri.EscapeDataString(user.Email!)}&token={token}";

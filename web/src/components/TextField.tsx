@@ -13,12 +13,14 @@ interface Props {
   required?: boolean
   multiline?: boolean
   max?: string
+  /** Mark fields that aren't required as "(optional)". Off for things like a search box. */
+  showOptional?: boolean
   children?: ReactNode
 }
 
 // Label, input, hint and error, wired together for screen readers.
 export function TextField({ label, name, value, onChange, onBlur, error, hint, type = 'text',
-  autoComplete, required, multiline, max, children }: Props) {
+  autoComplete, required, multiline, max, showOptional = true, children }: Props) {
   const id = `field-${name}`
   const hintId = hint ? `${id}-hint` : undefined
   const errorId = error ? `${id}-error` : undefined
@@ -34,7 +36,7 @@ export function TextField({ label, name, value, onChange, onBlur, error, hint, t
   return (
     <div className="field">
       <label htmlFor={id}>
-        {label} {!required && <span className="optional">(optional)</span>}
+        {label} {!required && showOptional && <span className="optional">(optional)</span>}
       </label>
       {multiline
         ? <textarea {...common} onChange={(e) => onChange(e.target.value)} />

@@ -1,0 +1,17 @@
+{
+  "name": "@village/client",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "The Village API client, types, shared rules and stubs, used by the web and mobile apps (DECISIONS.md 9).",
+  "exports": {
+    "./api/*": "./src/api/*.ts",
+    "./lib/*": "./src/lib/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "tus-js-client": "4.3.1"
+  }
+}

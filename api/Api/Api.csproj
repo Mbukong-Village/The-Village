@@ -4,17 +4,47 @@
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The web app (../../web) is built and copied into wwwroot by `dotnet publish`. Skip with -p:SkipWebApp=true. -->
+    <!-- npm workspaces (DECISIONS.md 9): the lock file is at the repo root, so npm runs there. -->
+    <RepoRootDir>$(MSBuildProjectDirectory)/../..</RepoRootDir>
+    <WebAppDir>$(RepoRootDir)/web</WebAppDir>
+    <!-- Empty: the published app calls /api on its own site, whatever a developer's .env says. -->
+    <WebAppApiBaseUrl></WebAppApiBaseUrl>
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Azure.Identity" Version="1.21.0" />
+    <PackageReference Include="Azure.Storage.Blobs" Version="12.30.2" />
     <PackageReference Include="EFCore.NamingConventions" Version="11.0.0" />
-    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="11.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" Version="11.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="11.0.1" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
   </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Ops.Alerts/Ops.Alerts.csproj" />
+  </ItemGroup>
+
+  <!-- Publish: build the web app and serve its dist/ from wwwroot (DECISIONS.md 8). Installs only the web
+       app and the shared client package, not the other workspaces. -->
+  <Target Name="PublishWebApp" AfterTargets="ComputeFilesToPublish" Condition="'$(SkipWebApp)' != 'true'">
+    <Exec WorkingDirectory="$(RepoRootDir)" Command="npm ci --ignore-scripts -w web -w @village/client" />
+    <Exec WorkingDirectory="$(RepoRootDir)" Command="npm run build" EnvironmentVariables="VITE_API_BASE_URL=$(WebAppApiBaseUrl)" />
+    <ItemGroup>
+      <WebAppFiles Include="$(WebAppDir)/dist/**" />
+      <ResolvedFileToPublish Include="@(WebAppFiles->'%(FullPath)')" Exclude="@(ResolvedFileToPublish)">
+        <RelativePath>wwwroot/%(RecursiveDir)%(FileName)%(Extension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
 
 </Project>

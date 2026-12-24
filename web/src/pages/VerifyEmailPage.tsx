@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { authApi } from '../api/authApi'
-import { ApiError } from '../api/types'
+import { ApiError } from '@village/client/api/types'
 import { Alert } from '../components/Alert'
-import { friendlyError } from '../lib/errors'
+import { friendlyError } from '@village/client/lib/errors'
 
 type State = { kind: 'verifying' } | { kind: 'done' } | { kind: 'failed'; message: string }
 

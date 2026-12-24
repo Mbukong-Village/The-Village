@@ -1,4 +1,4 @@
-import { passwordRules } from '../lib/rules'
+import { passwordRules } from '@village/client/lib/rules'
 
 export function PasswordChecklist({ password, id }: { password: string; id?: string }) {
   return (

@@ -5,9 +5,9 @@ import { useAuth } from '../auth/AuthContext'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { TextField } from '../components/TextField'
-import { fieldErrorsFrom, friendlyError } from '../lib/errors'
+import { fieldErrorsFrom, friendlyError } from '@village/client/lib/errors'
 import { useForm } from '../lib/useForm'
-import { requiredText } from '../lib/validators'
+import { requiredText } from '@village/client/lib/validators'
 
 const PHONE = /^[0-9+\-() ]{7,32}$/
 
@@ -43,7 +43,7 @@ export function ProfileSetupPage() {
         firstName: v.firstName.trim(), lastName: v.lastName.trim(), displayName: v.displayName.trim(),
         phone: v.phone.trim() || undefined, bio: v.bio.trim() || undefined,
       }))
-      navigate('/', { replace: true })
+      navigate('/dashboard', { replace: true })
     } catch (err) {
       form.setServerErrors(fieldErrorsFrom(err, ['firstName', 'lastName', 'displayName', 'phone', 'bio']))
       setFormError(friendlyError(err))

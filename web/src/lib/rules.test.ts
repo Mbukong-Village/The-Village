@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { ageOn, isEmail, isStrongPassword, passwordRules } from './rules'
-import { confirmError, dateOfBirthError, emailError, newPasswordError } from './validators'
+import { ageOn, isEmail, isStrongPassword, passwordRules } from '@village/client/lib/rules'
+import { confirmError, dateOfBirthError, emailError, newPasswordError } from '@village/client/lib/validators'
 
 describe('password rules (match the API)', () => {
   it.each(['Str0ng!pass', 'Demo!pass1', 'A1!aaaaa'])('accepts %s', (p) => expect(isStrongPassword(p)).toBe(true))

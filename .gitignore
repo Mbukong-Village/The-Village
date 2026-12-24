@@ -19,3 +19,13 @@ dist/
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Office lock files (created while a document is open)
+~$*
+
+# Staging build (scripts/staging.sh)
+api/.staging/
+deploy/azure/.secrets.env
+
+# Pictures kept by the Local image store (development)
+api/Api/App_Data/

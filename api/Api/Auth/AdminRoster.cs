@@ -40,6 +40,10 @@ public class AdminRoster(IConfiguration config, AppDbContext db, ILogger<AdminRo
             Emails.Count, added.Count, removed.Count);
     }
 
+    // Whether an email is on the Admin list. Such accounts must verify their email before getting Admin,
+    // even when verification is otherwise switched off, so nobody can claim Admin by registering the address.
+    public bool IsListed(string email) => Emails.Contains(email.Trim().ToUpperInvariant());
+
     // After email verification: a listed user becomes Admin without waiting for a restart.
     public async Task GrantIfListedAsync(User user)
     {

@@ -18,20 +18,3 @@ public class Profile
 
     public User User { get; set; } = null!;
 }
-
-// A child under 10 with no login, managed by exactly one parent account.
-public class ChildProfile
-{
-    public Guid Id { get; set; }
-    public Guid ParentUserId { get; set; }
-    public string FirstName { get; set; } = "";
-    public string LastName { get; set; } = "";
-    public string DisplayName { get; set; } = "";
-    public DateOnly DateOfBirth { get; set; }
-    public string? AvatarUrl { get; set; }
-    public DateTimeOffset? KeptAfter10At { get; set; }
-    public DateTimeOffset CreatedAt { get; set; }
-    public DateTimeOffset UpdatedAt { get; set; }
-
-    public User Parent { get; set; } = null!;
-}
