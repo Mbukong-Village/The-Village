@@ -18,6 +18,7 @@ import { AdminPage } from './pages/AdminPage'
 import { VideoUploadPage } from './pages/VideoUploadPage'
 import { HomeFeedPage } from './pages/HomeFeedPage'
 import { SettingsPage } from './pages/SettingsPage'
+import { VideoPage } from './pages/VideoPage'
 
 export const routes = [
   // Where every login lands: the full-screen video feed, with its own bar instead of the site header.
@@ -39,6 +40,8 @@ export const routes = [
           { path: '/admin', element: <AdminPage /> },
           // Creators (Mentors, Specialists, Admins); others are told it isn't for them.
           { path: '/videos/upload', element: <VideoUploadPage /> },
+          // One video: the page a Share link opens (members of its community; others are asked to join).
+          { path: '/videos/:id', element: <VideoPage /> },
         ],
       },
     ],

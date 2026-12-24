@@ -52,6 +52,7 @@
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 16px 40px rgb(0 0 0 / 0.06);
   --content-width: 30rem;
   --page-width: 72rem;
+  --video-page-width: 46rem;     /* one video and its comments */
   --text-measure: 34rem;          /* comfortable line length for the hero line */
   --column-min: 14rem;            /* narrowest column in the roles band */
   --indicator-width: 2.25rem;     /* headline indicator bars */

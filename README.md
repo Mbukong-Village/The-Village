@@ -69,7 +69,7 @@ cd api && dotnet run --project Api -- seed-demo
 
 Then sign in as **admin@village.test** / **Demo!pass1** (development only; it's on the Admin list in `appsettings.Development.json`). `/home` is the video feed: 20 published videos from three made-up creators across four Topic communities, plus 8 videos labelled "(AI demo)" in **Month 6** (the Admin's family gets a demo child born six months ago, so the Admin is in Month 6). They all play one public test stream (`Video:FakeSampleStreamUrl`), since the fake video provider stores no files. Running `seed-demo` again only adds what's missing.
 
-On the feed: swipe, scroll or use the arrow keys; Like, Comments, Share and the **⋯** menu (Report, Block, Not interested) are on each video. After 20 minutes of watching, it pauses and suggests a break; turn that off in **Settings**.
+On the feed: swipe, scroll or use the arrow keys; Like, Comments, Share and the **⋯** menu (Report, Block, Not interested) are on each video. After 20 minutes of watching, it pauses and suggests a break; turn that off in **Settings**. **Share** copies a link to the video's own page (`/videos/{id}`), with its comments below; someone who isn't in that community is asked to join it first.
 
 **Sign up and log in**
 

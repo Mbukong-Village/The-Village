@@ -134,6 +134,8 @@ public class PublishingService(AppDbContext db, PostService posts, IVideoProvide
     {
         var authors = await PublicProfile.ForUsersAsync(db, videos.Select(v => v.UploaderId), ct);
         var ids = videos.Select(v => v.Id).ToList();
+        var communityIds = videos.Select(v => v.CommunityId).Distinct().ToList();
+        var communities = await db.Communities.Where(c => communityIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.Name, ct);
         var liked = (await db.VideoLikes.Where(l => l.UserId == viewer.UserId && ids.Contains(l.VideoId))
             .Select(l => l.VideoId).ToListAsync(ct)).ToHashSet();
         // Why a video was removed: only for its uploader and reviewers, from the latest removal not undone.
@@ -151,7 +153,8 @@ public class PublishingService(AppDbContext db, PostService posts, IVideoProvide
                 v.CommunityId, v.PublishedAt, viewer.IsAdmin ? v.IsKidSafe : null, authors[v.UploaderId],
                 v.LikeCount, v.CommentCount, v.ViewCount, liked.Contains(v.Id), v.EditedAt,
                 mine || viewer.IsReviewer ? v.ReviewedAt : null,
-                removals.TryGetValue(v.Id, out var removal) ? VideoService.StatusName(removal) : null);
+                removals.TryGetValue(v.Id, out var removal) ? VideoService.StatusName(removal) : null,
+                communities.GetValueOrDefault(v.CommunityId));
         }).ToList();
     }
 

@@ -1,9 +1,10 @@
 import type { VideoFeedApi } from './videoFeedApi'
-import { ApiError, type FeedVideo, type PostRequest, type VideoComment } from './types'
+import { ApiError, type FeedVideo, type PostRequest, type VideoComment, type VideoDetails, type VideoStatus } from './types'
 import { stubSignedInUser, stubDisplayNameOf } from './stubAuthApi'
 import { stubCommunityAccess, stubCommunityApi } from './stubCommunityApi'
 import { COMMENT_MAX, cleanText, screen, textProblem } from '../lib/postRules'
 import { REPORT_REASONS, REPORT_NOTE_MAX } from '../lib/postText'
+import { VIDEO_DESCRIPTION_MAX, VIDEO_TITLE_MAX } from '../lib/videoRules'
 import { stubDelay, stubStorage } from './stubStorage'
 
 /*
@@ -12,12 +13,18 @@ import { stubDelay, stubStorage } from './stubStorage'
  *   never), newest first, 10 a page (the API's fair mix across communities isn't copied here); nothing
  *   they marked "not interested", nothing across a block (either way);
  * - likes, comments (screened like post comments), reports (once per person) and blocks, kept in
- *   localStorage per person.
+ *   localStorage per person;
+ * - one video's page (video, recordView once per person) and the uploader's edit and delete, for videos
+ *   tests add as the signed-in person's own with stubAddOwnVideo.
  * Playback links point at stubVideoFeedConfig.hlsUrl (the web app's VITE_STUB_HLS_URL) when set (any test HLS stream, for trying the player in
  * development), otherwise at an address that never plays. Tests steer failures with stubVideoFeedControls.
  */
 
-interface SeedVideo { id: string; communityId: string; creator: string; title: string; minutesAgo: number; seconds: number; captions: boolean }
+interface SeedVideo {
+  id: string; communityId: string; creator: string; title: string; minutesAgo: number; seconds: number; captions: boolean
+  /** Set on videos a test added as the signed-in person's own. */
+  uploaderId?: string; description?: string | null; status?: VideoStatus; editedAt?: string | null
+}
 interface StubDb {
   likes: string[] // "userId|videoId"
   extraLikes: Record<string, number> // likes from other people, by video
@@ -25,6 +32,10 @@ interface StubDb {
   reports: { userId: string; videoId: string; reason: string; note: string | null }[]
   blocks: [string, string][] // [blocker, blocked]
   notInterested: string[] // "userId|videoId"
+  own: SeedVideo[] // videos tests added as someone's own
+  edits: Record<string, Pick<SeedVideo, 'title' | 'description' | 'status' | 'editedAt'>>
+  deleted: string[]
+  views: string[] // "userId|videoId"
 }
 
 const KEY = 'village.stub-video-feed'
@@ -65,7 +76,9 @@ export function stubResetVideoFeedControls() {
   delete stubVideoFeedControls.failNextFeed
 }
 
-const load = (): StubDb => JSON.parse(stubStorage().getItem(KEY) ?? 'null') as StubDb ?? { likes: [], extraLikes: {}, comments: [], reports: [], blocks: [], notInterested: [] }
+// A fresh empty store each time: a shared one would carry changes from one test to the next.
+const empty = (): StubDb => ({ likes: [], extraLikes: {}, comments: [], reports: [], blocks: [], notInterested: [], own: [], edits: {}, deleted: [], views: [] })
+const load = (): StubDb => ({ ...empty(), ...(JSON.parse(stubStorage().getItem(KEY) ?? 'null') as Partial<StubDb> | null) })
 const save = (db: StubDb) => stubStorage().setItem(KEY, JSON.stringify(db))
 const problem = (status: number, code: string, detail: string, extras: Record<string, unknown> = {}) => new ApiError(status, code, detail, {}, extras)
 const unavailable = () => problem(502, 'ServiceUnavailable', "We couldn't reach The Village. Try again.")
@@ -78,21 +91,46 @@ function me(): string {
 }
 
 const blockedBetween = (db: StubDb, a: string, b: string) => db.blocks.some(([x, y]) => (x === a && y === b) || (x === b && y === a))
+const creatorOf = (v: SeedVideo) => v.uploaderId ?? stubCreatorId(v.creator)
+const statusOf = (v: SeedVideo): VideoStatus => v.status ?? 'published'
 
-// What the person may see, whether or not it's in their feed (playback, comments, likes, reports).
+// Every video not deleted, with the uploader's edits.
+function videos(db: StubDb): SeedVideo[] {
+  return [...SEED, ...db.own].filter((v) => !db.deleted.includes(v.id)).map((v) => ({ ...v, ...db.edits[v.id] }))
+}
+
+// What the person may see, whether or not it's in their feed (playback, comments, likes, reports, its page).
 function visible(db: StubDb, userId: string, videoId: string): SeedVideo {
-  const v = SEED.find((x) => x.id === videoId)
-  const access = v ? stubCommunityAccess(v.communityId) : undefined
-  if (!v || v.communityId === STUB_ARCHIVED_COMMUNITY || blockedBetween(db, userId, stubCreatorId(v.creator)))
+  const v = videos(db).find((x) => x.id === videoId)
+  const mine = v?.uploaderId === userId
+  if (!v || v.communityId === STUB_ARCHIVED_COMMUNITY || (!mine && statusOf(v) !== 'published') || blockedBetween(db, userId, creatorOf(v)))
     throw problem(404, 'VideoNotFound', "This video isn't available.")
-  if (!access?.member) throw problem(403, 'NotAMember', 'Join this community to see its videos.')
+  if (!mine && !stubCommunityAccess(v.communityId)?.member)
+    throw problem(403, 'NotAMember', 'Join this community to see and share its videos.', { communityId: v.communityId, communityName: COMMUNITY_NAMES[v.communityId] })
+  return v
+}
+
+function details(db: StubDb, userId: string, v: SeedVideo): VideoDetails {
+  const c = card(db, userId, v)
+  const at = new Date(Date.now() - v.minutesAgo * 60_000).toISOString()
+  return {
+    id: v.id, title: v.title, description: v.description ?? null, status: statusOf(v), thumbnailUrl: null, durationSeconds: v.seconds,
+    createdAt: at, publishedAt: statusOf(v) === 'published' ? at : null, editedAt: v.editedAt ?? null, isMine: v.uploaderId === userId,
+    communityId: v.communityId, communityName: COMMUNITY_NAMES[v.communityId] ?? null, author: { displayName: v.creator },
+    likeCount: c.likeCount, commentCount: c.commentCount, viewCount: db.views.filter((x) => x.endsWith(`|${v.id}`)).length, isLiked: c.isLiked,
+  }
+}
+
+function mineOnly(db: StubDb, userId: string, videoId: string): SeedVideo {
+  const v = videos(db).find((x) => x.id === videoId)
+  if (!v || v.uploaderId !== userId) throw problem(404, 'VideoNotFound', "This video isn't available.")
   return v
 }
 
 function card(db: StubDb, userId: string, v: SeedVideo): FeedVideo {
   const liked = db.likes.includes(`${userId}|${v.id}`)
   return {
-    videoId: v.id, title: v.title, creatorDisplayName: v.creator, creatorId: stubCreatorId(v.creator), communityName: COMMUNITY_NAMES[v.communityId],
+    videoId: v.id, title: v.title, creatorDisplayName: v.creator, creatorId: creatorOf(v), communityName: COMMUNITY_NAMES[v.communityId],
     thumbnailUrl: null, durationSeconds: v.seconds,
     likeCount: (db.extraLikes[v.id] ?? 0) + db.likes.filter((l) => l.endsWith(`|${v.id}`)).length,
     commentCount: db.comments.filter((c) => c.videoId === v.id && (!c.isPending || c.authorId === userId)).length,
@@ -114,8 +152,8 @@ export const stubVideoFeedApi: VideoFeedApi = {
     const joined = SEED.map((v) => v.communityId).filter((id, i, all) => all.indexOf(id) === i && stubCommunityAccess(id).member && id !== STUB_ARCHIVED_COMMUNITY)
     // Any community counts, Monthly groups included (they may have no videos yet).
     const anyJoined = (await stubCommunityApi.myCommunities()).length > 0
-    const all = SEED
-      .filter((v) => joined.includes(v.communityId) && !db.notInterested.includes(`${userId}|${v.id}`) && !blockedBetween(db, userId, stubCreatorId(v.creator)))
+    const all = videos(db)
+      .filter((v) => statusOf(v) === 'published' && joined.includes(v.communityId) && !db.notInterested.includes(`${userId}|${v.id}`) && !blockedBetween(db, userId, creatorOf(v)))
       .sort((a, b) => a.minutesAgo - b.minutesAgo)
     const start = cursor ? Number(cursor) : 0
     const page = all.slice(start, start + STUB_FEED_PAGE)
@@ -211,7 +249,7 @@ export const stubVideoFeedApi: VideoFeedApi = {
     const userId = me()
     const db = load()
     const v = visible(db, userId, videoId)
-    db.blocks.push([userId, stubCreatorId(v.creator)])
+    db.blocks.push([userId, creatorOf(v)])
     save(db)
   },
 
@@ -231,6 +269,64 @@ export const stubVideoFeedApi: VideoFeedApi = {
     db.notInterested = db.notInterested.filter((n) => n !== `${userId}|${videoId}`)
     save(db)
   },
+
+  async video(videoId) {
+    await wait()
+    const userId = me()
+    const db = load()
+    return details(db, userId, visible(db, userId, videoId))
+  },
+
+  async recordView(videoId) {
+    await wait()
+    const userId = me()
+    const db = load()
+    const v = visible(db, userId, videoId)
+    if (!db.views.includes(`${userId}|${videoId}`)) db.views.push(`${userId}|${videoId}`)
+    save(db)
+    return { viewCount: details(db, userId, v).viewCount }
+  },
+
+  async editVideo(videoId, request) {
+    await wait()
+    const userId = me()
+    const db = load()
+    const v = mineOnly(db, userId, videoId)
+    const title = cleanText(request.title ?? '')
+    const description = cleanText(request.description ?? '') || null
+    const titleIssue = textProblem(title, VIDEO_TITLE_MAX)
+    if (titleIssue === 'BodyEmpty') throw problem(400, 'TitleEmpty', 'Give your video a title.')
+    if (titleIssue === 'BodyTooLong') throw problem(400, 'TitleTooLong', `Titles can be up to ${VIDEO_TITLE_MAX} characters.`)
+    if ((description ?? '').length > VIDEO_DESCRIPTION_MAX) throw problem(400, 'DescriptionTooLong', `Descriptions can be up to ${VIDEO_DESCRIPTION_MAX} characters.`)
+    const { verdict, personalDetails } = screen(`${title}\n${description ?? ''}`)
+    if (verdict === 'blocked') throw problem(422, 'ContentBlocked', "This can't be posted because it breaks the house rules.")
+    if (personalDetails.length > 0 && !request.confirmed)
+      throw problem(422, 'PersonalDetailsWarning', 'This looks like it includes personal details (a phone number, email or address). Save it anyway?', { personalDetails })
+    const status = verdict === 'flagged' && statusOf(v) === 'published' ? 'pendingReview' : statusOf(v)
+    db.edits[videoId] = { title, description, status, editedAt: new Date().toISOString() }
+    save(db)
+    return details(db, userId, { ...v, ...db.edits[videoId] })
+  },
+
+  async deleteVideo(videoId) {
+    await wait()
+    const userId = me()
+    const db = load()
+    mineOnly(db, userId, videoId)
+    db.deleted.push(videoId)
+    save(db)
+  },
+}
+
+/** For tests: a published video uploaded by the signed-in person, in a community they may or may not have joined. */
+export function stubAddOwnVideo(title: string, communityId: string, description: string | null = null): string {
+  const user = stubSignedInUser()
+  if (!user) throw new ApiError(401, 'unauthorized')
+  const db = load()
+  const id = `stub-video-own-${db.own.length + 1}`
+  db.own.push({ id, communityId, creator: stubDisplayNameOf(user.id) ?? 'Village member', title, description, minutesAgo: 1, seconds: 30, captions: false, uploaderId: user.id })
+  save(db)
+  return id
 }
 
 /** For tests: what was reported, and likes from other people. */

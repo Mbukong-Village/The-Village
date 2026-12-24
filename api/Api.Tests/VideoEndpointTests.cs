@@ -143,6 +143,9 @@ public class VideoEndpointTests(ApiFactory factory)
         Assert.True(Provider.IsValidPlayback(thumbnail));
         Assert.True(video.GetProperty("isMine").GetBoolean());
         Assert.False(video.TryGetProperty("providerVideoId", out _));
+        // The community's name, for the video page's link.
+        var communityName = await t.Db(db => db.Communities.Where(c => c.Id == _community).Select(c => c.Name).SingleAsync());
+        Assert.Equal(communityName, video.GetProperty("communityName").GetString());
     }
 
     [Fact]
@@ -156,7 +159,7 @@ public class VideoEndpointTests(ApiFactory factory)
         Assert.Equal(["AuthorizationSignature", "AuthorizationExpire", "VideoId", "LibraryId"],
             json.GetProperty("uploadHeaders").EnumerateObject().Select(p => p.Name).ToArray());
         var fields = json.GetProperty("video").EnumerateObject().Select(p => p.Name).ToHashSet();
-        Assert.Equal(["id", "title", "description", "status", "failureCode", "thumbnailUrl", "durationSeconds", "createdAt", "isMine", "rejectionReason", "rejectionCode", "communityId", "publishedAt", "isKidSafe", "author", "likeCount", "commentCount", "viewCount", "isLiked", "editedAt", "reviewedAt", "removalReason"], fields);
+        Assert.Equal(["id", "title", "description", "status", "failureCode", "thumbnailUrl", "durationSeconds", "createdAt", "isMine", "rejectionReason", "rejectionCode", "communityId", "publishedAt", "isKidSafe", "author", "likeCount", "commentCount", "viewCount", "isLiked", "editedAt", "reviewedAt", "removalReason", "communityName"], fields);
     }
 
     // ---- Checking with the provider: repeats, order and races ----

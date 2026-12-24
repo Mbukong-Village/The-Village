@@ -1,0 +1,45 @@
+// What a video's page (/videos/:id) says (SPEC.md Sprint 5, story 52).
+export const VIDEO_PAGE_TEXT = {
+  loading: 'Loading the video…',
+  loadFailed: "We couldn't load this video.",
+  unavailable: "This video isn't available.",
+  unavailableBody: 'It may have been deleted, or it is in a community you can no longer see.',
+  backHome: 'Back to your videos',
+  joinToWatch: (community: string) => `Join ${community} to watch`,
+  joinBody: 'This video was shared in a community you have not joined yet.',
+  join: (community: string) => `Join ${community}`,
+  joining: 'Joining…',
+  joinFailed: "We couldn't join you to that community. Try again.",
+  by: (name: string) => `by ${name}`,
+  views: (n: number) => `${n} ${n === 1 ? 'view' : 'views'}`,
+  length: (seconds: number) => {
+    const s = Math.round(seconds)
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+  },
+  edited: 'edited',
+  comments: (n: number) => `Comments (${n})`,
+  // The uploader's own video
+  status: {
+    pendingReview: 'Waiting for review. Only you can see it until a moderator approves it.',
+    rejected: 'Not approved. Only you can see it.',
+    removed: 'Removed by a moderator. Only you can see it.',
+    other: 'Not published yet. Only you can see it.',
+  } as Record<string, string>,
+  edit: 'Edit',
+  delete: 'Delete',
+  editHeading: 'Edit your video',
+  title: 'Title',
+  description: 'Description (optional)',
+  save: 'Save changes',
+  saving: 'Saving…',
+  cancel: 'Cancel',
+  savedNote: 'Your changes were saved.',
+  savedForReview: 'Your changes were saved. The video is waiting for a moderator to check it again.',
+  detailsTitle: 'Save anyway?',
+  detailsBody: 'It looks like this includes personal details, like a phone number, email or address. Everyone in the community will be able to see it.',
+  saveAnyway: 'Save anyway',
+  deleteTitle: 'Delete this video?',
+  deleteBody: "It will be gone for everyone, with its likes and comments. This can't be undone.",
+  deleting: 'Deleting…',
+  deleteFailed: "We couldn't delete the video. Try again.",
+}

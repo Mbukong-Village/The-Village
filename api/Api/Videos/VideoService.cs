@@ -19,7 +19,7 @@ public record VideoView(
     double? DurationSeconds, DateTimeOffset CreatedAt, bool IsMine, string? RejectionReason, string? RejectionCode,
     Guid CommunityId, DateTimeOffset? PublishedAt, bool? IsKidSafe, PublicProfile Author,
     int LikeCount = 0, int CommentCount = 0, int ViewCount = 0, bool IsLiked = false, DateTimeOffset? EditedAt = null,
-    DateTimeOffset? ReviewedAt = null, string? RemovalReason = null);
+    DateTimeOffset? ReviewedAt = null, string? RemovalReason = null, string? CommunityName = null);
 
 // PUT /videos/{id}: the uploader changes the title and description, screened again.
 public record VideoEditInput(string? Title, string? Description, bool Confirmed = false);

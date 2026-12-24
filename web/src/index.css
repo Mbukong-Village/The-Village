@@ -611,3 +611,17 @@ h1 { font-weight: var(--font-weight-heading); }
 }
 .feed-icon-button[aria-pressed="true"] { outline: 2px solid var(--color-on-video); }
 .feed-icon-button:focus-visible { outline: 2px solid var(--color-on-video); outline-offset: 2px; }
+
+/* One video's page (/videos/:id): the player fills the width, details and comments follow. */
+.video-page-main { padding: var(--space-6) var(--space-4) var(--space-8); }
+.video-page, .video-page-message { max-width: var(--video-page-width); margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-4); }
+.video-page-player { position: relative; background: var(--color-feed-bg); border-radius: var(--radius-md); overflow: hidden; }
+.video-page-video { display: block; width: 100%; max-height: 70vh; aspect-ratio: 16 / 9; background: var(--color-feed-bg); }
+.video-page-title { margin: 0; }
+.video-page-meta { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-sm); }
+.video-page-description { margin: 0; white-space: pre-wrap; }
+.video-page-status { margin: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
+.video-page-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.video-page-edit { display: flex; flex-direction: column; gap: var(--space-4); }
+.video-page-comments { display: flex; flex-direction: column; gap: var(--space-3); }
+.video-page-comments h2 { margin: 0; }

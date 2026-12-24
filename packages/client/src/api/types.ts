@@ -337,6 +337,41 @@ export interface FeedVideo {
   hasCaptions: boolean
 }
 
+/** One video, for its page (/videos/:id). Members see only published ones; the uploader sees their own. */
+export interface VideoDetails {
+  id: string
+  title: string
+  description: string | null
+  status: VideoStatus
+  thumbnailUrl: string | null
+  durationSeconds: number | null
+  createdAt: string
+  publishedAt: string | null
+  editedAt: string | null
+  isMine: boolean
+  communityId: string
+  communityName: string | null
+  author: { displayName: string }
+  likeCount: number
+  commentCount: number
+  viewCount: number
+  isLiked: boolean
+}
+
+/** The uploader's change to their video: screened again like an upload. */
+export interface VideoEditRequest {
+  title: string
+  description?: string | null
+  /** Save even though it looks like it has personal details. */
+  confirmed?: boolean
+}
+
+/** What a 403 NotAMember carries: the community to join, nothing about the video. */
+export interface JoinToWatch {
+  communityId: string
+  communityName: string
+}
+
 export interface FeedPage {
   items: FeedVideo[]
   nextCursor: string | null

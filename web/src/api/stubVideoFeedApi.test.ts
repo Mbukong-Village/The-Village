@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { stubCommunityApi } from '@village/client/api/stubCommunityApi'
 import { stubSettingsApi } from '@village/client/api/stubSettingsApi'
-import { STUB_FEED_PAGE, stubResetVideoFeedControls, stubSetOtherLikes, stubVideoFeedApi as api, stubVideoFeedControls, stubVideoReports } from '@village/client/api/stubVideoFeedApi'
+import { STUB_FEED_PAGE, stubAddOwnVideo, stubResetVideoFeedControls, stubSetOtherLikes, stubVideoFeedApi as api, stubVideoFeedControls, stubVideoReports } from '@village/client/api/stubVideoFeedApi'
 import { ApiError } from '@village/client/api/types'
+import { joinToWatch } from '@village/client/api/videoFeedApi'
 import { signInDemo } from '../test/family'
 
 const SLEEP = '7e57c0de-0000-4000-8000-000000000001'
@@ -111,5 +112,42 @@ describe('the stub settings', () => {
     expect(await stubSettingsApi.getSettings()).toEqual({ breakReminders: true })
     expect(await stubSettingsApi.updateSettings({ breakReminders: false })).toEqual({ breakReminders: false })
     expect(await stubSettingsApi.getSettings()).toEqual({ breakReminders: false })
+  })
+})
+
+describe('the stub video page', () => {
+  it('gives a member the video with its community, and counts a view once per person', async () => {
+    await stubCommunityApi.joinCommunity(SLEEP)
+    const video = await api.video('stub-video-sleep-2')
+    expect(video).toMatchObject({ id: 'stub-video-sleep-2', title: 'Sleep tip 2', status: 'published', communityId: SLEEP, communityName: 'Sleep', isMine: false, viewCount: 0 })
+    expect(await api.recordView('stub-video-sleep-2')).toEqual({ viewCount: 1 })
+    expect(await api.recordView('stub-video-sleep-2')).toEqual({ viewCount: 1 })
+  })
+
+  it('tells a non-member only which community to join', async () => {
+    const error = await api.video('stub-video-feeding-1').catch((e: unknown) => e)
+    expect(joinToWatch(error)).toEqual({ communityId: FEEDING, communityName: 'Feeding and Nutrition' })
+    expect((error as ApiError).message).not.toContain('First foods')
+    expect(await code(api.video('stub-video-archived-1'))).toBe('VideoNotFound')
+    expect(await code(api.video('no-such-video'))).toBe('VideoNotFound')
+  })
+
+  it('lets the uploader edit and delete their own video, and no one else', async () => {
+    const id = stubAddOwnVideo('My first video', SLEEP)
+    const mine = await api.video(id)
+    expect(mine).toMatchObject({ isMine: true, title: 'My first video' })
+
+    expect(await code(api.editVideo(id, { title: '  ' }))).toBe('TitleEmpty')
+    expect(await code(api.editVideo(id, { title: 'x'.repeat(101) }))).toBe('TitleTooLong')
+    expect(await code(api.editVideo(id, { title: 'Call me', description: 'on 07700 900123' }))).toBe('PersonalDetailsWarning')
+    const edited = await api.editVideo(id, { title: 'Bedtime in five steps', description: 'What worked for us.' })
+    expect(edited).toMatchObject({ title: 'Bedtime in five steps', description: 'What worked for us.', status: 'published' })
+    expect(edited.editedAt).not.toBeNull()
+
+    expect(await code(api.editVideo('stub-video-sleep-1', { title: 'Not mine' }))).toBe('VideoNotFound')
+    expect(await code(api.deleteVideo('stub-video-sleep-1'))).toBe('VideoNotFound')
+
+    await api.deleteVideo(id)
+    expect(await code(api.video(id))).toBe('VideoNotFound')
   })
 })
