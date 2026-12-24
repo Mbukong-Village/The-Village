@@ -163,6 +163,19 @@ describe('Post composer', () => {
     expect(stubResentCount()).toBe(before + 1)
   })
 
+  it('shows the composer to an unverified member when the API does not require verification', async () => {
+    await signInDemo()
+    const { authApi } = await import('../api/authApi')
+    const me = (await authApi.getMe())!
+    vi.spyOn(authApi, 'getMe').mockResolvedValue({ ...me, emailVerified: false, mustVerifyEmail: false })
+    await stubCommunityApi.joinCommunity(POTTY)
+    await stubPostApi.acceptHouseRules(STUB_HOUSE_RULES.version)
+    renderApp(`/communities/${POTTY}`)
+
+    expect(await screen.findByLabelText('Write a post')).toBeInTheDocument()
+    expect(screen.queryByText('Verify your email address to post.')).not.toBeInTheDocument()
+  })
+
   it('tells suspended members they cannot post', async () => {
     await signInDemo()
     editMe((me) => { me.status = 'suspended' })

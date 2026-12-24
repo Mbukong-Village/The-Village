@@ -92,7 +92,7 @@ function visible(db: StubDb, userId: string, videoId: string): SeedVideo {
 function card(db: StubDb, userId: string, v: SeedVideo): FeedVideo {
   const liked = db.likes.includes(`${userId}|${v.id}`)
   return {
-    videoId: v.id, title: v.title, creatorDisplayName: v.creator, communityName: COMMUNITY_NAMES[v.communityId],
+    videoId: v.id, title: v.title, creatorDisplayName: v.creator, creatorId: stubCreatorId(v.creator), communityName: COMMUNITY_NAMES[v.communityId],
     thumbnailUrl: null, durationSeconds: v.seconds,
     likeCount: (db.extraLikes[v.id] ?? 0) + db.likes.filter((l) => l.endsWith(`|${v.id}`)).length,
     commentCount: db.comments.filter((c) => c.videoId === v.id && (!c.isPending || c.authorId === userId)).length,

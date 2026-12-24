@@ -41,6 +41,7 @@ function load(): StubDb {
       email: 'demo@village.test',
       status: 'active',
       emailVerified: true,
+      mustVerifyEmail: false,
       roles: ['Parent'],
       pendingRoles: [],
       profileComplete: true,
@@ -78,7 +79,12 @@ export function stubSetRoles(email: string, roles: string[]) {
 
 export function stubSignedInUser(): Me | null {
   const db = load()
-  return db.sessionEmail ? (db.users[db.sessionEmail]?.me ?? null) : null
+  return db.sessionEmail ? view(db.users[db.sessionEmail]?.me) : null
+}
+
+// The stub works like the API with verification on: an unverified email must be verified to post.
+function view(me: Me | undefined): Me | null {
+  return me ? { ...me, mustVerifyEmail: !me.emailVerified } : null
 }
 
 const validation = (errors: Record<string, string[]>) =>
@@ -108,6 +114,7 @@ export const stubAuthApi: AuthApi = {
         email,
         status: 'active',
         emailVerified: true,
+        mustVerifyEmail: false,
         roles: isParent ? ['Parent'] : [],
         // As the API: Specialists wait for an Admin; Mentors apply separately (SPEC.md Sprint 7), so nothing is pending yet.
         pendingRoles: req.role === 'Specialist' ? ['Specialist'] : [],
@@ -163,7 +170,7 @@ export const stubAuthApi: AuthApi = {
   async getMe() {
     await wait()
     const db = load()
-    return db.sessionEmail ? (db.users[db.sessionEmail]?.me ?? null) : null
+    return db.sessionEmail ? view(db.users[db.sessionEmail]?.me) : null
   },
 
   async updateProfile(req: UpdateProfileRequest) {
@@ -185,7 +192,7 @@ export const stubAuthApi: AuthApi = {
     p.profileCompletedAt ??= new Date().toISOString()
     user.me.profileComplete = true
     save(db)
-    return user.me
+    return view(user.me)!
   },
 
   async forgotPassword(email) {

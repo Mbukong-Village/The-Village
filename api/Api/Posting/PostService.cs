@@ -48,7 +48,7 @@ public record PostingResult<T>(
 // applies the answers. Post and comment text never goes into logs or error messages.
 public class PostService(
     AppDbContext db, IContentScreeningService screen, CohortService cohorts, TimeProvider time, IOptions<RateLimitSettings> limits,
-    IOptions<PostingSettings> posting, AuditLog audit)
+    IOptions<PostingSettings> posting, AuditLog audit, IOptions<Api.Auth.AuthSettings> auth)
 {
     private bool ReviewAll => posting.Value.ReviewAllPosts;
 
@@ -367,7 +367,10 @@ public class PostService(
         var accepted = await db.HouseRulesAcceptances.AnyAsync(a => a.UserId == userId && a.Version == current, ct);
 
         return new Reader(userId, roles.Contains(Role.Parent), roles.Contains(Role.Moderator) || roles.Contains(Role.Admin),
-            user.Status == UserStatus.Suspended, user.EmailConfirmed, accepted, memberships, hidden);
+            user.Status == UserStatus.Suspended,
+            // "Verified" for writing: confirmed, or verification is off (Auth:RequireEmailVerification), when
+            // accounts are never sent a link and so could never post otherwise.
+            user.EmailConfirmed || !auth.Value.RequireEmailVerification, accepted, memberships, hidden);
     }
 
     // Visible: the community exists, and it is a Topic one or the reader is a Parent (as in Sprint 3).

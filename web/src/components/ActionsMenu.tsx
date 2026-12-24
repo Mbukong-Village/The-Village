@@ -4,15 +4,17 @@ import type { ContentAction } from '@village/client/lib/postText'
 
 export type { ContentAction }
 
-interface Props {
+interface Props<A extends string> {
   /** "More actions for Sam's post" */
   label: string
-  items: { action: ContentAction; label: string }[]
-  onSelect: (action: ContentAction) => void
+  items: { action: A; label: string }[]
+  onSelect: (action: A) => void
+  /** Class for the ⋯ button (default "icon-button"). */
+  buttonClassName?: string
 }
 
 // The ⋯ menu on posts and comments. Arrow keys move, Escape closes, focus goes back to the button.
-export function ActionsMenu({ label, items, onSelect }: Props) {
+export function ActionsMenu<A extends string = ContentAction>({ label, items, onSelect, buttonClassName = 'icon-button' }: Props<A>) {
   const [open, setOpen] = useState(false)
   const menuId = useId()
   const trigger = useRef<HTMLButtonElement>(null)
@@ -38,7 +40,7 @@ export function ActionsMenu({ label, items, onSelect }: Props) {
 
   return (
     <div className="post-menu" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false) }}>
-      <button ref={trigger} type="button" className="icon-button" aria-haspopup="menu" aria-expanded={open}
+      <button ref={trigger} type="button" className={buttonClassName} aria-haspopup="menu" aria-expanded={open}
         aria-controls={open ? menuId : undefined} aria-label={label} onClick={() => setOpen((o) => !o)}>
         <span aria-hidden="true">⋯</span>
       </button>

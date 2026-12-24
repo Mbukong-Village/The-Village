@@ -17,6 +17,7 @@ import { ModerationPage } from './pages/ModerationPage'
 import { AdminPage } from './pages/AdminPage'
 import { VideoUploadPage } from './pages/VideoUploadPage'
 import { HomeFeedPage } from './pages/HomeFeedPage'
+import { SettingsPage } from './pages/SettingsPage'
 
 export const routes = [
   // Where every login lands: the full-screen video feed, with its own bar instead of the site header.
@@ -62,6 +63,7 @@ export const routes = [
           { path: '/profile-setup', element: <ProfileSetupPage /> },
           { path: '/children/new', element: <ChildProfilePage /> },
           { path: '/children/:id', element: <ChildProfilePage /> },
+          { path: '/settings', element: <SettingsPage /> },
         ],
       },
       { path: '*', element: <Navigate to="/" replace /> },

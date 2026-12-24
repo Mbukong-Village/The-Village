@@ -18,7 +18,11 @@ type Status = 'idle' | 'loading' | 'ready' | 'failed'
  * - Failure: "This video couldn't play." with Try again, which asks for a new link. An expired link is
  *   renewed once without a message.
  */
-export function FeedPlayer({ video, active, load }: { video: FeedVideo; active: boolean; load: boolean }) {
+export function FeedPlayer({ video, active, load, onPlayingChange }: {
+  video: FeedVideo; active: boolean; load: boolean
+  /** Told when this video starts or stops playing (the take-a-break count). */
+  onPlayingChange?: (playing: boolean) => void
+}) {
   const ref = useRef<HTMLVideoElement>(null)
   const unmuted = useFeedUnmuted()
   const [playback, setPlayback] = useState<FeedPlayback | null>(null)
@@ -102,8 +106,8 @@ export function FeedPlayer({ video, active, load }: { video: FeedVideo; active: 
         loop
         muted={!unmuted}
         preload={load ? 'auto' : 'none'}
-        onPlay={() => setPaused(false)}
-        onPause={() => setPaused(true)}
+        onPlay={() => { setPaused(false); onPlayingChange?.(true) }}
+        onPause={() => { setPaused(true); onPlayingChange?.(false) }}
         aria-hidden="true"
       >
         {playback?.captions.map((t) => <track key={t.language} kind="captions" srcLang={t.language} label={t.label} src={t.url} />)}

@@ -67,7 +67,9 @@ Open **http://localhost:5173**.
 cd api && dotnet run --project Api -- seed-demo
 ```
 
-Then sign in as **admin@village.test** / **Demo!pass1** (development only; it's on the Admin list in `appsettings.Development.json`). `/home` is the video feed: 20 published videos from three made-up creators across four Topic communities. They all play one public test stream (`Video:FakeSampleStreamUrl`), since the fake video provider stores no files.
+Then sign in as **admin@village.test** / **Demo!pass1** (development only; it's on the Admin list in `appsettings.Development.json`). `/home` is the video feed: 20 published videos from three made-up creators across four Topic communities, plus 8 videos labelled "(AI demo)" in **Month 6** (the Admin's family gets a demo child born six months ago, so the Admin is in Month 6). They all play one public test stream (`Video:FakeSampleStreamUrl`), since the fake video provider stores no files. Running `seed-demo` again only adds what's missing.
+
+On the feed: swipe, scroll or use the arrow keys; Like, Comments, Share and the **⋯** menu (Report, Block, Not interested) are on each video. After 20 minutes of watching, it pauses and suggests a break; turn that off in **Settings**.
 
 **Sign up and log in**
 
@@ -106,7 +108,7 @@ docker exec -it village-db psql -U village -d village -c "
 
 Then log in again, open a community you've joined, and write a post (up to 2,000 characters; plain text only).
 
-- **New posts wait for review.** Only you see them, marked "Awaiting review", until a Moderator approves them (`Posting:ReviewAllPosts`, on by default; see section 6). Editing an approved post sends it back for review. To see posts go up straight away while developing, start the API with `Posting__ReviewAllPosts=false`.
+- **New posts go up at once.** Every Parent can post and comment in the groups they're in (no email check unless `Auth:RequireEmailVerification` is on). Screening still refuses blocked words and holds flagged posts for a Moderator. To make every post wait for a Moderator, start the API with `Posting__ReviewAllPosts=true` (see section 6).
 - **Personal details:** a phone number, email address or street address in a post asks "Share personal details?" first. Some words are refused, and some hold a post for review even with review off: the lists are `Screening:BlockedTerms` and `FlaggedTerms` in `appsettings.json`.
 - **Limit:** 5 posts an hour per person.
 - **Still to come:** the comment count on each card opens the post's page. Comments, likes, Report, Block and the house-rules dialog appear on these pages but **fail against the real API** until their endpoints are built; they work in the web tests, which use the in-browser stand-in. Share works.
@@ -169,7 +171,7 @@ dotnet test Api.slnx --filter "FullyQualifiedName~Parent_WithCookie_CannotListUs
 dotnet test Api.slnx --filter "FullyQualifiedName~CohortPlannerTests|FullyQualifiedName~AgeCalculationEngineTests|FullyQualifiedName~PostingRulesTests|FullyQualifiedName~ContentScreeningTests|FullyQualifiedName~VideoRulesTests|FullyQualifiedName~LocalVideoProviderTests|FullyQualifiedName~CloudflareStreamProviderTests"  # unit tests only (no Docker needed)
 ```
 
-**Web tests** (306 at the last run). These don't need the API: they use an in-browser stand-in for it, which follows the API's rules. For posting it also covers the endpoints the API doesn't have yet (`web/src/api/stubPostApi.ts`). No test ever calls Cloudflare: the API tests use the local video stand-in or a fake HTTP connection, and the web tests use `stubVideoApi.ts`.
+**Web tests** (306 at the last run). These don't need the API: they use an in-browser stand-in for it, which follows the API's rules. For posting it also covers the endpoints the API doesn't have yet (`web/src/api/stubPostApi.ts`). No test ever calls the video service (Bunny Stream): the API tests use the local video stand-in or a fake HTTP connection, and the web tests use `stubVideoApi.ts`.
 
 ```sh
 cd web
@@ -199,7 +201,7 @@ docker exec -it village-db psql -U village -d village                        # S
 | Email verification (`Auth:RequireEmailVerification`, default `false` in `appsettings.json`: new accounts are active at once; `true` sends a verify link first). Admin-list emails always verify. | `api/Api/appsettings.json`; override with `Auth__RequireEmailVerification=true`. |
 | Join and leave limit (`RateLimits:MembershipChangesPerMinute` = 30, per user) | `api/Api/appsettings.json`; override with `RateLimits__MembershipChangesPerMinute=…`. |
 | Posting limits, per user per hour: `RateLimits:PostsPerHour` = 5, `CommentsPerHour` = 30, `LikesPerHour` = 120 (the likes limit takes effect once the like endpoints exist) | `api/Api/appsettings.json`; override with `RateLimits__PostsPerHour=…` etc. |
-| Review before publishing (`Posting:ReviewAllPosts`, default `true`: every new or edited post waits for a Moderator; comments never do) | `api/Api/appsettings.json`; override with `Posting__ReviewAllPosts=false`. |
+| Review before publishing (`Posting:ReviewAllPosts`, default `false`; when `true` every new or edited post waits for a Moderator; comments never do) | `api/Api/appsettings.json`; override with `Posting__ReviewAllPosts=true`. |
 | Deleted posts and comments (`Posting:RetentionDays` = 30, then removed unless reported; `Posting:PurgeScheduleEnabled`, `Posting:PurgeRunAtUtc` = 03:00) | `api/Api/appsettings.json`; override with `Posting__RetentionDays=…` etc. |
 | Screening word lists (`Screening:BlockedTerms` are refused; `Screening:FlaggedTerms` hold a post or comment for review). A stand-in until a real content-safety service replaces it. | `api/Api/appsettings.json`; override with `Screening__BlockedTerms__0=…` etc. |
 | Videos (`Video:Provider`: `Fake` in-memory stand-in, or `Bunny`; `Video:MaxSizeBytes` = 1 GB, `MaxDurationSeconds` = 360, `UploadLinkMinutes` = 120, `PlaybackMinutes` = 60, `FeedPoolSize` = 500; `RateLimits:VideoUploadsPerDay` = 5; `Video:FakeSampleStreamUrl`, development only, the stream every fake video plays) | `api/Api/appsettings.json`; override with `Video__Provider=…` etc. |
@@ -235,7 +237,7 @@ What it creates, what it costs, and what isn't set up yet (real video uploads, e
 | "You've posted a lot in the last hour" | Posts (5/hour) and comments (30/hour) are counted from the database, so restarting doesn't reset them. Wait, or raise `RateLimits__PostsPerHour`. |
 | "Verify your email address to post" | Email verification is off, so new accounts are unverified. Mark yours verified with the SQL under **Try posting** (section 3). |
 | "We couldn't load the house rules" | The house-rules endpoints aren't built yet. Accept them with the SQL under **Try posting** (section 3). |
-| Other people can't see my post | It's waiting for review ("Awaiting review"). A Moderator approves it (section 3), or start the API with `Posting__ReviewAllPosts=false`. |
+| Other people can't see my post | It's waiting for review ("Awaiting review"): screening flagged it, or `Posting:ReviewAllPosts` is on. A Moderator approves it (section 3). |
 | No **Upload video** link | Only Mentors, Specialists and Admins can upload. An Admin gives the role with `PUT /api/v1/users/{id}/roles`. |
 | "Read and accept the house rules before uploading" or "Verify your email address to upload videos" | Uploading needs what posting needs: use the SQL under **Try posting** (section 3). |
 | A video stays on "Processing" | With the local stand-in it finishes about 3 seconds after the upload, unless the API restarted in between (start a new upload). With Cloudflare, check the webhook address is public and `Video__Cloudflare__WebhookSecret` matches. |

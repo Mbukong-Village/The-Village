@@ -274,7 +274,7 @@ The rules are pure functions in `api/Api/Posting/PostingRules.cs` (unit-tested),
    - holds a community role (the `CommunityMember` policy: Parents, approved Mentors and Specialists, Moderators, Admins);
    - is a current member of the community, which isn't archived (archived ones are read-only for their members: `403 CommunityArchived`);
    - isn't suspended (`403 AccountSuspended`);
-   - has a verified email (`403 EmailUnverified`; see Q1: verification is off, so no real new account can post);
+   - has a verified email (`403 EmailUnverified`), **only when `Auth:RequireEmailVerification` is on** (decided December 2026, built): with verification off, as now, no link is ever sent, so unverified accounts post, comment and like freely. `/users/me` says `mustVerifyEmail: true` only when verification is on and the email isn't verified, and the web shows the verify banner only then;
    - has accepted the current house rules (`403 HouseRulesNotAccepted`).
 
    Reading needs only a community role and membership (decided). The web app shows the reason in place of the text box: a "Verify your email address to post" banner with **Send me a new link**, a note for suspended accounts, or the house rules with **I agree** at the first attempt.
@@ -293,7 +293,7 @@ The rules are pure functions in `api/Api/Posting/PostingRules.cs` (unit-tested),
 
 ## Review before publishing (decided)
 
-- **`Posting:ReviewAllPosts`** (on by default; `ApiFactory` turns it off for most tests): every new post, and every edit, waits for a Moderator before anyone else sees it.
+- **`Posting:ReviewAllPosts`** (**off by default since December 2026**, decided: Parents' posts in their groups publish at once; screening still refuses blocked words and holds flagged posts for a Moderator; `PostReviewTests` turn it on): when on, every new post, and every edit, waits for a Moderator before anyone else sees it.
   - It's `Pending`, and only its writer sees it, marked "Awaiting review".
   - Editing an approved post sends it back and hides it again.
   - Posts awaiting review take no comments or likes (`409 PostAwaitingReview`).
@@ -363,8 +363,8 @@ Member endpoints need the `CommunityMember` policy. A post or comment the caller
 | POST | `/posts/{postId}/report` · `/comments/{commentId}/report` | Report `{ reason, note? }` | Not built |
 | POST | `/posts/{postId}/block-author` · `/comments/{commentId}/block-author` | Block the author | Not built (service built) |
 | GET / DELETE | `/users/me/blocks` · `/users/me/blocks/{id}` | See and undo my blocks | Not built |
-| GET | `/house-rules` | `{ version, text, publishedAt, acceptedByMe }` | Not built (service built) |
-| POST | `/house-rules/accept` | `{ version }`; `409 HouseRulesOutdated` if not current | Not built (service built) |
+| GET | `/house-rules` | `{ version, text, publishedAt, acceptedByMe }` | Built |
+| POST | `/house-rules/accept` | `{ version }`; `409 HouseRulesOutdated` if not current | Built |
 | POST | `/auth/resend-verification` | Email the signed-in user a new verification link | Not built |
 | GET | `/moderation/posts?cursor=` | Review queue (`ModeratorOnly`), oldest first, 20 per page | Built |
 | POST | `/moderation/posts/{postId}/approve` | `{ submittedAt }`; returns `{ postId, status: "published" }` | Built |
@@ -448,7 +448,7 @@ Registration never asks for an invite code (decided: invite codes were dropped).
 
 ## Questions for you
 
-1. **Unverified emails:** verification is off (`Auth:RequireEmailVerification`), so every real new account is unverified and can't post, comment or like. Turn verification on (needs real email from Azure Communication Services), or drop the rule for testing?
+1. ~~Unverified emails~~ Decided (December 2026): the verified-email rule applies only while `Auth:RequireEmailVerification` is on; with it off, unverified accounts can post, comment and like.
 2. ~~Length limits~~ Decided: posts 1–2,000, comments 1–1,000.
 3. **Links:** currently plain text and not clickable. Should they become clickable, opening outside the app with a warning?
 4. ~~Reading~~ Decided: reading needs only membership.
@@ -909,6 +909,8 @@ Errors: `400` CursorInvalid; `403` (not a Parent). It reads `videos`, `community
 - Colours, sizes and timings come only from `theme.css`.
 
 **On the API (December 2026):** the web feed uses `createVideoFeedApi` (feed pages, playback, likes, comments, reports, blocks, not interested). Tests still use the stub `VideoFeedApi`, which can make playback or likes fail on demand. The "Take a break" setting stays in the browser until `GET` / `PUT /users/me/settings` is built.
+
+**Built on the web (December 2026):** the feed (`components/VideoFeed.tsx`: paging, keys, Next/Previous, live region, end cards), likes with rollback, the comments panel (`VideoComments.tsx`), Share, Report, Block (asks first) and Not interested (with Undo), and "Take a break?" (`lib/breakTimer.ts`) with the `/settings` switch. **Not built yet:** `/videos/{id}` (the Share link's page) and `/creators/{id}` (the creator name isn't a link yet).
 
 ## API endpoints (all under `/api/v1`)
 

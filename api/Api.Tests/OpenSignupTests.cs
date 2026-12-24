@@ -18,6 +18,65 @@ public class OpenSignupTests(ApiFactory factory)
     private static HttpClient Client(WebApplicationFactory<Program> app) =>
         app.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
 
+    private readonly TestPosting t = new(factory);
+
+    // A new Parent who has never verified, signed in, in a Topic community, with the house rules accepted.
+    private async Task<(HttpClient Client, Guid Community)> UnverifiedParentInAGroupAsync(WebApplicationFactory<Program> app)
+    {
+        var client = Client(app);
+        var email = TestApi.NewEmail();
+        (await client.RegisterAsync(email)).EnsureSuccessStatusCode();
+        (await client.LoginAsync(email, cookies: true)).EnsureSuccessStatusCode();
+        var community = await t.TopicAsync();
+        await t.JoinAsync(await t.IdOfAsync(email), community);
+        var rules = await (await client.GetAsync("/api/v1/house-rules")).JsonAsync();
+        (await client.PostAsJsonAsync("/api/v1/house-rules/accept", new { version = rules.GetProperty("version").GetInt32() })).EnsureSuccessStatusCode();
+        return (client, community);
+    }
+
+    [Fact]
+    public async Task AnUnverifiedParent_PostsAndComments_InTheirGroup()
+    {
+        await using var app = Open();
+        var (client, community) = await UnverifiedParentInAGroupAsync(app);
+
+        var me = await (await client.GetAsync("/api/v1/users/me")).JsonAsync();
+        Assert.False(me.GetProperty("emailVerified").GetBoolean());
+        Assert.False(me.GetProperty("mustVerifyEmail").GetBoolean());
+
+        var post = await client.PostAsJsonAsync($"/api/v1/communities/{community}/posts", new { body = "Any tips for the 6-month sleep change?" });
+        Assert.Equal(HttpStatusCode.Created, post.StatusCode);
+        var view = await post.JsonAsync();
+        var comment = await client.PostAsJsonAsync($"/api/v1/posts/{view.GetProperty("id").GetGuid()}/comments", new { body = "Following!" });
+        Assert.Equal(HttpStatusCode.Created, comment.StatusCode);
+    }
+
+    [Fact]
+    public async Task HouseRules_AreReadAndAccepted_AndAnOldVersionIsRefused()
+    {
+        var client = await factory.CookieClientAsync(await factory.CreateUserAsync());
+        var rules = await (await client.GetAsync("/api/v1/house-rules")).JsonAsync();
+        var version = rules.GetProperty("version").GetInt32();
+        Assert.False(string.IsNullOrEmpty(rules.GetProperty("text").GetString()));
+
+        var stale = await client.PostAsJsonAsync("/api/v1/house-rules/accept", new { version = version + 1 });
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        Assert.Equal("HouseRulesOutdated", (await stale.JsonAsync()).GetProperty("title").GetString());
+
+        var ok = await client.PostAsJsonAsync("/api/v1/house-rules/accept", new { version });
+        Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+        Assert.True((await ok.JsonAsync()).GetProperty("acceptedByMe").GetBoolean());
+        Assert.True((await (await client.GetAsync("/api/v1/house-rules")).JsonAsync()).GetProperty("acceptedByMe").GetBoolean());
+    }
+
+    [Fact]
+    public async Task PostsPublishAtOnce_ByDefault()
+    {
+        Assert.False(new Api.Posting.PostingSettings().ReviewAllPosts);
+        var appsettings = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "appsettings.json")));
+        Assert.False(appsettings.RootElement.GetProperty("Posting").GetProperty("ReviewAllPosts").GetBoolean());
+    }
+
     [Fact]
     public async Task Register_ThenLogin_WithoutVerification_AndNoEmailSent()
     {

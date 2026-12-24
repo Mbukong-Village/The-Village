@@ -44,7 +44,7 @@ describe('the stub video feed', () => {
     expect(ids).not.toContain('stub-video-archived-1')
     // Nothing personal on a card.
     expect(Object.keys(first.items[0]).sort()).toEqual(
-      ['commentCount', 'communityName', 'creatorDisplayName', 'durationSeconds', 'hasCaptions', 'isLiked', 'likeCount', 'thumbnailUrl', 'title', 'videoId'])
+      ['commentCount', 'communityName', 'creatorDisplayName', 'creatorId', 'durationSeconds', 'hasCaptions', 'isLiked', 'likeCount', 'thumbnailUrl', 'title', 'videoId'])
   })
 
   it('hides "not interested" videos until undone, and a blocked creator’s for good', async () => {

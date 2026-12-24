@@ -41,6 +41,8 @@ export interface Me {
   email: string
   status: 'pending' | 'active' | 'suspended'
   emailVerified: boolean
+  /** Only true when the API requires verification and this email isn't verified: then posting waits. */
+  mustVerifyEmail: boolean
   roles: string[]
   pendingRoles: string[]
   profileComplete: boolean
@@ -324,6 +326,8 @@ export interface FeedVideo {
   videoId: string
   title: string
   creatorDisplayName: string
+  /** For blocking from the feed and the creator's page. */
+  creatorId: string
   communityName: string
   thumbnailUrl: string | null
   durationSeconds: number | null

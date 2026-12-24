@@ -43,7 +43,29 @@ public static class PostEndpoints
         comments.MapDelete("/{commentId:guid}", DeleteComment);
         comments.MapPut("/{commentId:guid}/like", LikeComment).RequireRateLimiting(RateLimitSettings.Likes);
         comments.MapDelete("/{commentId:guid}/like", UnlikeComment).RequireRateLimiting(RateLimitSettings.Likes);
+
+        // House rules (SPEC.md Sprint 4): accepting the current version is needed before posting or commenting.
+        var rules = api.MapGroup("/house-rules").WithTags("Posts").RequireAuthorization(Policies.CommunityMember);
+        rules.MapGet("", HouseRules);
+        rules.MapPost("/accept", AcceptHouseRules);
         return api;
+    }
+
+    public record AcceptHouseRulesRequest(int Version);
+
+    private static async Task<IResult> HouseRules(HttpContext ctx, UserManager<User> users, PostService service, CancellationToken ct)
+    {
+        if (!Guid.TryParse(users.GetUserId(ctx.User), out var userId)) return TypedResults.Unauthorized();
+        return TypedResults.Ok(await service.HouseRulesAsync(userId, ct));
+    }
+
+    // POST /house-rules/accept { version }: 409 HouseRulesOutdated unless it's the current version. Repeating is fine.
+    private static async Task<IResult> AcceptHouseRules(
+        AcceptHouseRulesRequest request, HttpContext ctx, UserManager<User> users, PostService service, CancellationToken ct)
+    {
+        if (!Guid.TryParse(users.GetUserId(ctx.User), out var userId)) return TypedResults.Unauthorized();
+        var r = await service.AcceptHouseRulesAsync(userId, request.Version, ct);
+        return r.Ok ? TypedResults.Ok(r.Value) : Problem(r, ctx);
     }
 
     // GET /communities/{communityId}/posts?cursor=: newest first, 20 at a time.

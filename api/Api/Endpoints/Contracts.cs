@@ -15,7 +15,10 @@ public record ProfileResponse(
 public record MeResponse(
     Guid Id, string Email, string Status, bool EmailVerified,
     IReadOnlyList<string> Roles, IReadOnlyList<string> PendingRoles,
-    bool ProfileComplete, ProfileResponse? Profile);
+    bool ProfileComplete, ProfileResponse? Profile,
+    // True only when Auth:RequireEmailVerification is on and the email isn't verified yet: the one case
+    // that stops posting and commenting. With verification off, unverified accounts write freely.
+    bool MustVerifyEmail);
 
 public record DashboardMilestone(string Title, string Description);
 public record DashboardStage(string Name, string Summary, IReadOnlyList<DashboardMilestone> Milestones);

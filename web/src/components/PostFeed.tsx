@@ -231,7 +231,7 @@ export function WriteGate({ children }: { children: React.ReactNode }) {
   if (!user) return null
   if (user.status === 'suspended')
     return <p className="notice">Your account is suspended, so you can't post or comment right now. You can still read.</p>
-  if (!user.emailVerified) return <VerifyEmailBanner />
+  if (user.mustVerifyEmail) return <VerifyEmailBanner />
   return children
 }
 

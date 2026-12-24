@@ -13,6 +13,7 @@ export function MainNav({ user, className = 'site-nav' }: { user: Me; className?
       {canUploadVideos(user) && <NavLink to="/videos/upload">Upload video</NavLink>}
       {canReview(user) && <NavLink to="/moderation">Review</NavLink>}
       {isAdmin(user) && <NavLink to="/admin">Admin</NavLink>}
+      <NavLink to="/settings">Settings</NavLink>
     </nav>
   )
 }

@@ -1,6 +1,8 @@
 import { Link, Navigate } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
 import { MainNav } from '../components/MainNav'
+import { VideoFeed } from '../components/VideoFeed'
+import { FEED_TEXT } from '../lib/videoFeedText'
 
 // The home page (/home): a full-screen vertical video feed for Parents (SPEC.md Sprint 5, "The swipe
 // feed (web)"). A slim bar keeps Family (the dashboard) and Communities one tap away. Anyone without
@@ -17,9 +19,8 @@ export function HomeFeedPage() {
         <MainNav user={user} className="feed-nav" />
       </header>
       <main className="feed-main" aria-labelledby="feed-title">
-        <h1 id="feed-title" className="visually-hidden">Videos from your communities</h1>
-        {/* The feed itself comes with the player (SPEC.md "The swipe feed (web)"). */}
-        <p className="feed-placeholder">Videos from your communities will show here.</p>
+        <h1 id="feed-title" className="visually-hidden">{FEED_TEXT.heading}</h1>
+        <VideoFeed />
       </main>
     </div>
   )

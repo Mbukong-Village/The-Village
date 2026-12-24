@@ -5,7 +5,7 @@ import { ConfirmDialog } from './ConfirmDialog'
 
 // Report a post or comment: a reason (required) and an optional note.
 export function ReportDialog({ noun, busy, onCancel, onReport }: {
-  noun: 'post' | 'comment'
+  noun: 'post' | 'comment' | 'video'
   busy: boolean
   onCancel: () => void
   onReport: (reason: ReportReason, note: string) => void

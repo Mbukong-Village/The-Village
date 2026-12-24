@@ -550,8 +550,47 @@ h1 { font-weight: var(--font-weight-heading); }
 .feed-nav a { color: var(--color-on-video); text-decoration: none; min-height: var(--touch-target); display: inline-flex; align-items: center; white-space: nowrap; }
 .feed-nav a:hover, .feed-nav a[aria-current="page"] { text-decoration: underline; text-underline-offset: var(--space-1); }
 .feed-nav a:focus-visible, .feed-bar .wordmark:focus-visible { outline: 2px solid var(--color-on-video); outline-offset: 2px; }
-.feed-main { min-height: 100dvh; display: grid; place-items: center; padding: var(--feed-bar-height) var(--space-4) var(--space-4); }
-.feed-placeholder { color: var(--color-on-video); }
+.feed-main { min-height: 100dvh; }
+/* The swipe feed: one screen-high video at a time, snapping. */
+.feed-status { min-height: 100dvh; display: grid; place-content: center; gap: var(--space-4); padding: var(--space-6); text-align: center; color: var(--color-on-video); }
+.feed-list { height: 100dvh; overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior: contain; }
+.feed-item { position: relative; height: 100dvh; scroll-snap-align: start; scroll-snap-stop: always; }
+.feed-info {
+  position: absolute; left: 0; right: calc(var(--touch-target) + var(--space-8)); bottom: 0;
+  padding: var(--space-6) var(--space-4); background: linear-gradient(transparent, var(--color-video-scrim)); color: var(--color-on-video); pointer-events: none;
+}
+.feed-title { margin: 0 0 var(--space-1); font-size: var(--font-size-lg); color: var(--color-on-video); }
+.feed-meta { margin: 0; font-size: var(--font-size-sm); }
+.feed-actions { position: absolute; right: var(--space-4); bottom: var(--space-8); display: flex; flex-direction: column; align-items: center; gap: var(--space-2); color: var(--color-on-video); }
+.feed-action { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; font-size: var(--font-size-lg); }
+.feed-count { font-size: var(--font-size-sm); }
+.feed-actions .post-menu { position: relative; }
+.feed-actions .menu { right: 0; left: auto; bottom: 100%; top: auto; color: var(--color-text); }
+/* The comments panel: slides up from the bottom (no slide with reduced motion). */
+.feed-sheet-overlay { align-items: end; padding-bottom: 0; }
+.feed-sheet {
+  width: 100%; max-width: var(--page-width); max-height: 80dvh; display: flex; flex-direction: column; gap: var(--space-4);
+  padding: var(--space-4); border-radius: var(--radius-md) var(--radius-md) 0 0; background: var(--color-surface); color: var(--color-text);
+  animation: feed-sheet-in var(--duration-enter) ease-out;
+}
+.feed-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.feed-sheet-head h2 { margin: 0; font-size: var(--font-size-lg); }
+.feed-sheet-body { overflow-y: auto; display: grid; gap: var(--space-3); }
+.feed-comment-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.feed-comment-author { margin: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-bold); }
+.feed-comment-body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+@keyframes feed-sheet-in { from { transform: translateY(100%); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .feed-sheet { animation: none; } }
+.feed-steps { position: fixed; right: var(--space-4); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: var(--space-2); z-index: 2; }
+.feed-steps .feed-icon-button:disabled { opacity: 0.4; cursor: default; }
+.feed-end { display: grid; place-items: center; color: var(--color-on-video); }
+.feed-end-card { display: grid; gap: var(--space-4); justify-items: center; max-width: var(--text-measure); padding: var(--space-6); text-align: center; }
+.feed-end-card h2 { color: var(--color-on-video); margin: 0; }
+.feed-toast {
+  position: fixed; left: 50%; bottom: var(--space-6); transform: translateX(-50%); z-index: 3;
+  display: flex; align-items: center; gap: var(--space-3); max-width: calc(100vw - var(--space-8));
+  padding: var(--space-2) var(--space-4); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text);
+}
 
 /* One video in the feed */
 .feed-player { position: relative; width: 100%; height: 100dvh; background: var(--color-feed-bg); overflow: hidden; }

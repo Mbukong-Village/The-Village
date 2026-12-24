@@ -70,7 +70,8 @@ public static class UserEndpoints
             profile?.ProfileCompletedAt is not null,
             profile is null ? null : new ProfileResponse(
                 profile.FirstName, profile.LastName, profile.DisplayName, profile.DateOfBirth,
-                profile.Phone, profile.AvatarUrl, profile.Bio, profile.ProfileCompletedAt));
+                profile.Phone, profile.AvatarUrl, profile.Bio, profile.ProfileCompletedAt),
+            MustVerifyEmail: users.Options.SignIn.RequireConfirmedEmail && !user.EmailConfirmed);
     }
 
     private static string? Required(string? value, string field, int max, Dictionary<string, string[]> errors)

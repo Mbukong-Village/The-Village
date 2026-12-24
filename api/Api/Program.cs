@@ -164,7 +164,8 @@ if (seedDemo || app.Configuration.GetValue<bool>("Demo:SeedOnStartup"))
     using var scope = app.Services.CreateScope();
     var r = await scope.ServiceProvider.GetRequiredService<Api.Staging.DemoSeeder>().SeedAsync();
     app.Logger.LogInformation(r.AlreadySeeded ? "Demo data: already seeded, nothing added"
-        : "Demo data: {Videos} videos in {Communities} communities", r.Videos, r.Communities);
+        : "Demo data: {Videos} videos in {Communities} communities, {Month6} Month 6 videos, demo child added: {Child}",
+        r.TopicVideos, r.Communities, r.Month6Videos, r.ChildAdded);
     if (seedDemo) return;
 }
 
