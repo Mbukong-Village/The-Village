@@ -4,6 +4,7 @@ import { communityApi } from '../api/communityApi'
 import { moderationApi } from '../api/moderationApi'
 import type { Community, Post } from '@village/client/api/types'
 import { useAuth } from '../auth/AuthContext'
+import { AdminPeople } from '../components/AdminPeople'
 import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { Skeleton } from '../components/Skeleton'
@@ -13,13 +14,14 @@ import { isAdmin } from '../lib/staff'
 import { useLoad } from '../lib/useLoad'
 import { StaffOnly } from './ModerationPage'
 
-// Admin tools. For now: publish a post as the Community Team.
+// Admin tools: find people (suspend, send a reset link) and publish a post as the Community Team.
 export function AdminPage() {
   const { user } = useAuth()
   if (user && !isAdmin(user)) return <StaffOnly title="Admin" text="This page is for Admins." />
   return (
     <main className="dashboard">
       <header className="dashboard-header"><h1>Admin</h1></header>
+      <AdminPeople />
       <TeamPostForm />
     </main>
   )

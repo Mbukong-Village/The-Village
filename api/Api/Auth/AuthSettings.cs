@@ -37,6 +37,7 @@ public class RateLimitSettings
     public const string Likes = "likes";
     public const string PinSet = "pin-set";
     public const string Export = "export";
+    public const string StaffPasswordReset = "staff-password-reset";
 
     public int LoginPerMinute { get; set; } = 10;
     public int RegisterPerHour { get; set; } = 5;
@@ -56,4 +57,8 @@ public class RateLimitSettings
     public int PinSetsPerHour { get; set; } = 10;
     // "Download my data" per signed-in user per hour: each one reads everything they have.
     public int ExportsPerHour { get; set; } = 1;
+    // Reset links an Admin sends for other people, per Admin per hour (request limiter)...
+    public int StaffPasswordResetsPerHour { get; set; } = 20;
+    // ...and per person per hour, counted from the audit log, so nobody's inbox gets flooded.
+    public int PasswordResetsPerPersonPerHour { get; set; } = 3;
 }

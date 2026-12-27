@@ -1,3 +1,4 @@
+import type { AdminUserApi } from './adminUserApi'
 import type { AuthApi } from './authApi'
 import type { CommunityApi } from './communityApi'
 import type { FamilyApi } from './familyApi'
@@ -6,7 +7,7 @@ import type { ModerationApi } from './moderationApi'
 import type { VideoApi } from './videoApi'
 import { sendImage } from './uploadFile'
 import {
-  type AccountExport,
+  type AccountExport, type UserPage, type UserQuery, type UserStatusChange,
   ApiError, type Child, type ChildRequest, type Community, type CommunityPage, type CommunityQuery, type Dashboard, type FamilyGroups, type Me, type RegisterRequest,
   type RegisterResult,  type UpdateProfileRequest, type HouseRules, type Post, type PostPage, type PostRequest,
   type ReportReason, type Comment, type CommentLike, type CommentPage, type PostLike, type ReviewDecision, type ReviewQueue,
@@ -22,7 +23,7 @@ import {
  */
 export function createApiClient(
   baseUrl: string, fetchFn: typeof fetch = (...args) => fetch(...args),
-): AuthApi & FamilyApi & CommunityApi & PostApi & ModerationApi & Omit<VideoApi, 'sendFile'> {
+): AuthApi & FamilyApi & CommunityApi & PostApi & ModerationApi & AdminUserApi & Omit<VideoApi, 'sendFile'> {
   const request = createRequest(baseUrl, fetchFn)
 
   return {
@@ -41,6 +42,11 @@ export function createApiClient(
     updateProfile: (req: UpdateProfileRequest) => request<Me>('PUT', '/users/me', req),
     deleteAccount: (password: string) => request('DELETE', '/users/me', { password }),
     exportData: () => request<AccountExport>('GET', '/users/me/export'),
+
+    listUsers: (query: UserQuery = {}) => request<UserPage>('GET', `/users${userQueryString(query)}`),
+    setUserStatus: (id: string, status: 'suspended' | 'active', reason: string) =>
+      request<UserStatusChange>('PATCH', `/users/${encodeURIComponent(id)}/status`, { status, reason }),
+    sendPasswordReset: (id: string) => request('POST', `/users/${encodeURIComponent(id)}/password-reset`),
     forgotPassword: (email: string) => request('POST', '/auth/forgot-password', { email }),
     resendVerification: () => request('POST', '/auth/resend-verification'),
     resetPassword: (email: string, token: string, newPassword: string) =>
@@ -128,6 +134,16 @@ export function createRequest(baseUrl: string, fetchFn: typeof fetch = (...args)
 }
 
 // "?q=sleep&kind=topic", leaving out empty values; "" when there are none.
+function userQueryString(query: UserQuery): string {
+  const params = new URLSearchParams()
+  if (query.page) params.set('page', String(query.page))
+  if (query.pageSize) params.set('pageSize', String(query.pageSize))
+  if (query.q?.trim()) params.set('q', query.q.trim())
+  if (query.status) params.set('status', query.status)
+  const s = params.toString()
+  return s ? `?${s}` : ''
+}
+
 function queryString(query: CommunityQuery): string {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query))

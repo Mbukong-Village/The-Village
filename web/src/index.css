@@ -500,6 +500,16 @@ h1 { font-weight: var(--font-weight-heading); }
   .community-detail-actions .btn { width: 100%; }
 }
 .pager { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.people-search { display: grid; gap: var(--space-3); align-items: end; }
+.people-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.person { border-top: 1px solid var(--color-border); padding-top: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.person-top { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); }
+.person-email { color: var(--color-text-muted); overflow-wrap: anywhere; }
+.person-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.badge-danger { color: var(--color-danger); border-color: var(--color-danger); }
+@media (min-width: 480px) {
+  .people-search { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; }
+}
 @media (min-width: 900px) {
   .discover-controls { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
   .suggested-row { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--card-min)), 1fr)); overflow: visible; }

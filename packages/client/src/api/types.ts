@@ -475,6 +475,37 @@ export interface UserSettings {
 }
 
 /** "Download my data" (GET /users/me/export): saved as a file as it comes; the app never reads inside it. */
+/** One person in the Admin list (GET /users). */
+export interface UserSummary {
+  id: string
+  email: string
+  status: Me['status']
+  emailVerified: boolean
+  roles: string[]
+  displayName: string | null
+  createdAt: string
+}
+
+export interface UserPage {
+  page: number
+  pageSize: number
+  total: number
+  items: UserSummary[]
+}
+
+export interface UserQuery {
+  page?: number
+  pageSize?: number
+  /** Part of an email or display name, any case, at most 200 characters. */
+  q?: string
+  status?: Me['status']
+}
+
+export interface UserStatusChange {
+  id: string
+  status: Me['status']
+}
+
 export interface AccountExport {
   exportedAt: string
   data: Record<string, unknown>

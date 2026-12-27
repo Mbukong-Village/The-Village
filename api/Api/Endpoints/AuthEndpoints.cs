@@ -187,13 +187,22 @@ public static class AuthEndpoints
         IOptions<AuthSettings> auth)
     {
         var user = await users.FindByEmailAsync(req.Email);
-        if (user is not null && user.Id != TeamAccount.Id && user.Id != FormerMember.Id && (!auth.Value.RequireEmailVerification || await users.IsEmailConfirmedAsync(user)))
-        {
-            var token = Encode(await users.GeneratePasswordResetTokenAsync(user));
-            var link = $"{app.Value.WebBaseUrl}/reset-password?email={Uri.EscapeDataString(user.Email!)}&token={token}";
-            await email.SendPasswordResetLinkAsync(user, user.Email!, link);
-        }
+        if (user is not null && await CanResetAsync(user, users, auth.Value))
+            await SendResetLinkAsync(user, users, email, app.Value);
         return TypedResults.Ok(new { message = "If that account exists, a reset link has been sent." });
+    }
+
+    // Who a reset link may go to: not the system accounts, and with verification on, only confirmed emails.
+    internal static async Task<bool> CanResetAsync(User user, UserManager<User> users, AuthSettings auth) =>
+        user.Id != TeamAccount.Id && user.Id != FormerMember.Id
+        && (!auth.RequireEmailVerification || await users.IsEmailConfirmedAsync(user));
+
+    // Emails the person a link to /reset-password (also used by an Admin's POST /users/{id}/password-reset).
+    internal static async Task SendResetLinkAsync(User user, UserManager<User> users, IEmailSender<User> email, AppSettings app)
+    {
+        var token = Encode(await users.GeneratePasswordResetTokenAsync(user));
+        var link = $"{app.WebBaseUrl}/reset-password?email={Uri.EscapeDataString(user.Email!)}&token={token}";
+        await email.SendPasswordResetLinkAsync(user, user.Email!, link);
     }
 
     // POST /auth/reset-password: set a new password; changing the security stamp ends existing sessions.

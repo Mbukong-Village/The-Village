@@ -1,10 +1,12 @@
 using System.Security.Claims;
+using Api.Accounts;
 using Api.Audit;
 using Api.Auth;
 using Api.Data;
 using Api.Data.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Api.Endpoints;
 
@@ -23,6 +25,10 @@ public static class AdminUserEndpoints
         users.MapGet("/{id:guid}", GetUser);
         users.MapPut("/{id:guid}/roles", ReplaceRoles);
         users.MapPut("/{id:guid}/creator", SetCreator);
+        users.MapPost("/{id:guid}/password-reset", SendPasswordReset).RequireRateLimiting(RateLimitSettings.StaffPasswordReset);
+        // Moderators may suspend too (SPEC.md Sprint 1 roles).
+        api.MapGroup("/users").WithTags("Moderation").RequireAuthorization(Policies.ModeratorOnly)
+            .MapPatch("/{id:guid}/status", SetStatus);
         return api;
     }
 
@@ -164,5 +170,78 @@ public static class AdminUserEndpoints
             await db.SaveChangesAsync();
         }
         return TypedResults.Ok(await UserEndpoints.BuildMe(user, users, db));
+    }
+
+    public record StatusRequest(string? Status, string? Reason);
+    public record StatusResponse(Guid Id, string Status);
+    public const int MaxStatusReasonLength = 500;
+
+    // PATCH /users/{id}/status  body: { status: "suspended" | "active", reason }. A suspended person stays
+    // signed in and can read, export or delete their data, but can't post, comment, upload, like, report or
+    // host (the AccountSuspended checks). The reason is staff-written and kept only in the audit entry.
+    // Nobody changes their own status; Admins and the system accounts can't be suspended. Asking for the
+    // status the person already has changes nothing and isn't audited.
+    private static async Task<IResult> SetStatus(
+        Guid id, StatusRequest request, ClaimsPrincipal caller, UserManager<User> users, AppDbContext db, AuditLog audit, AdminRoster roster)
+    {
+        var errors = new Dictionary<string, string[]>();
+        var wanted = request.Status?.Trim().ToLowerInvariant() switch
+        {
+            "suspended" => UserStatus.Suspended,
+            "active" => UserStatus.Active,
+            _ => (UserStatus?)null,
+        };
+        if (wanted is null) errors["status"] = ["Use suspended or active."];
+        var reason = request.Reason?.Trim();
+        if (string.IsNullOrEmpty(reason) || reason.Length > MaxStatusReasonLength)
+            errors["reason"] = [$"Give a reason of 1 to {MaxStatusReasonLength} characters."];
+        if (errors.Count > 0) return TypedResults.ValidationProblem(errors);
+
+        if (id == FormerMember.Id || id == Posting.TeamAccount.Id
+            || await users.FindByIdAsync(id.ToString()) is not { } user) return TypedResults.NotFound();
+        var callerId = Guid.Parse(users.GetUserId(caller)!);
+        if (id == callerId)
+            return TypedResults.Problem("You can't change your own status.", statusCode: StatusCodes.Status403Forbidden, title: "CannotChangeOwnStatus");
+        if (await users.IsInRoleAsync(user, Role.Admin) || (user.Email is { } email && roster.IsListed(email)))
+            return TypedResults.Problem("Admins can't be suspended.", statusCode: StatusCodes.Status403Forbidden, title: "CannotSuspendAdmin");
+
+        var suspended = user.Status == UserStatus.Suspended;
+        if (suspended != (wanted == UserStatus.Suspended))
+        {
+            // Lifting goes back to Active: whether the email is verified is kept apart (email_confirmed).
+            user.Status = wanted!.Value;
+            user.UpdatedAt = DateTimeOffset.UtcNow;
+            audit.Record(callerId, wanted == UserStatus.Suspended ? AuditActions.UserSuspended : AuditActions.UserSuspensionLifted,
+                "user", id, new { reason });
+            await db.SaveChangesAsync();
+        }
+        return TypedResults.Ok(new StatusResponse(id, user.Status.ToString().ToLowerInvariant()));
+    }
+
+    // POST /users/{id}/password-reset: emails the person the same reset link as "Forgot password". Nothing
+    // changes until they use it (then every sign-in ends, as for any reset). The link goes only to their own
+    // email, never to the Admin, and is never stored or audited. Audited as user.password_reset.sent; at most
+    // RateLimits:PasswordResetsPerPersonPerHour per person (counted from the audit log), besides the per-Admin limit.
+    private static async Task<IResult> SendPasswordReset(
+        Guid id, ClaimsPrincipal caller, UserManager<User> users, AppDbContext db, AuditLog audit,
+        IEmailSender<User> email, IOptions<AppSettings> app, IOptions<AuthSettings> auth, IOptions<RateLimitSettings> limits, TimeProvider time)
+    {
+        if (await users.FindByIdAsync(id.ToString()) is not { } user || user.Id == FormerMember.Id || user.Id == Posting.TeamAccount.Id)
+            return TypedResults.NotFound();
+        if (!await AuthEndpoints.CanResetAsync(user, users, auth.Value))
+            return TypedResults.Problem("This person hasn't verified their email, so a reset link can't be sent to it.",
+                statusCode: StatusCodes.Status409Conflict, title: "EmailNotVerified");
+
+        var since = time.GetUtcNow().AddHours(-1);
+        var recent = await db.AuditLog.CountAsync(a => a.Action == AuditActions.PasswordResetSent && a.TargetId == id && a.CreatedAt > since);
+        if (recent >= limits.Value.PasswordResetsPerPersonPerHour)
+            return TypedResults.Problem("A reset link was sent to this person several times in the last hour. Try again later.",
+                statusCode: StatusCodes.Status429TooManyRequests, title: "TooManyResets");
+
+        await AuthEndpoints.SendResetLinkAsync(user, users, email, app.Value);
+        var callerId = Guid.TryParse(users.GetUserId(caller), out var cid) ? cid : (Guid?)null;
+        audit.Record(callerId, AuditActions.PasswordResetSent, "user", id, new { });
+        await db.SaveChangesAsync();
+        return TypedResults.NoContent();
     }
 }

@@ -1,5 +1,6 @@
+import type { AdminUserApi } from './adminUserApi'
 import type { AuthApi } from './authApi'
-import { ApiError, type Me, type RegisterRequest, type UpdateProfileRequest } from './types'
+import { ApiError, type Me, type RegisterRequest, type UpdateProfileRequest, type UserSummary } from './types'
 import { MINIMUM_AGE, ageOn, isStrongPassword } from '../lib/rules'
 import { stubDelay, stubStorage } from './stubStorage'
 import { stubPersonalDataParts } from './stubPersonalData'
@@ -15,6 +16,7 @@ interface StubUser {
   password: string
   failedLogins: number
   lockedUntil: number
+  createdAt?: string // missing for users saved before it was kept: they sort first
 }
 interface StubDb {
   users: Record<string, StubUser> // keyed by lower-case email
@@ -28,6 +30,10 @@ const MAX_FAILED = 5
 const LOCKOUT_MS = 15 * 60 * 1000
 const EXPORTS_KEY = 'village.stub-exports' // user id -> last export time, for the hourly limit
 const HOUR_MS = 60 * 60 * 1000
+const STAFF_RESETS_KEY = 'village.stub-staff-resets' // user id -> times an Admin sent them a reset link
+const RESETS_PER_PERSON_PER_HOUR = 3
+const MAX_STATUS_REASON = 500
+const MAX_SEARCH = 200
 
 const wait = () => new Promise((r) => setTimeout(r, DELAY_MS))
 
@@ -112,6 +118,7 @@ export const stubAuthApi: AuthApi = {
       password: req.password,
       failedLogins: 0,
       lockedUntil: 0,
+      createdAt: new Date().toISOString(),
       me: {
         id,
         email,
@@ -268,3 +275,74 @@ export const stubAuthApi: AuthApi = {
     return { exportedAt: new Date().toISOString(), data }
   },
 }
+
+// The signed-in stub user, or 401; then 403 unless they have one of `roles`.
+function staff(db: StubDb, roles: string[]): StubUser {
+  const me = db.sessionEmail ? db.users[db.sessionEmail] : undefined
+  if (!me) throw new ApiError(401, 'Unauthorized')
+  if (!me.me.roles.some((r) => roles.includes(r))) throw new ApiError(403, 'Forbidden')
+  return me
+}
+
+const byId = (db: StubDb, id: string) => Object.values(db.users).find((u) => u.me.id === id)
+
+/* The Admin's people tools, following the API's rules (AdminUserEndpoints). */
+export const stubAdminUserApi: AdminUserApi = {
+  async listUsers(query = {}) {
+    await wait()
+    const db = load()
+    staff(db, ['Admin'])
+    const q = query.q?.trim().toLowerCase() ?? ''
+    if (q.length > MAX_SEARCH) throw validation({ q: [`Search for at most ${MAX_SEARCH} characters.`] })
+    const page = Math.max(query.page ?? 1, 1)
+    const pageSize = Math.min(Math.max(query.pageSize ?? 20, 1), 100)
+    const all = Object.values(db.users)
+      .filter((u) => !q || u.me.email.includes(q) || (u.me.profile?.displayName ?? '').toLowerCase().includes(q))
+      .filter((u) => !query.status || u.me.status === query.status)
+      .sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''))
+    const items: UserSummary[] = all.slice((page - 1) * pageSize, page * pageSize).map((u) => ({
+      id: u.me.id, email: u.me.email, status: u.me.status, emailVerified: u.me.emailVerified,
+      roles: [...u.me.roles].sort(), displayName: u.me.profile?.displayName ?? null, createdAt: u.createdAt ?? new Date(0).toISOString(),
+    }))
+    return { page, pageSize, total: all.length, items }
+  },
+
+  async setUserStatus(id, status, reason) {
+    await wait()
+    const db = load()
+    const me = staff(db, ['Moderator', 'Admin'])
+    const errors: Record<string, string[]> = {}
+    if (status !== 'suspended' && status !== 'active') errors.status = ['Use suspended or active.']
+    const trimmed = reason?.trim() ?? ''
+    if (!trimmed || trimmed.length > MAX_STATUS_REASON) errors.reason = [`Give a reason of 1 to ${MAX_STATUS_REASON} characters.`]
+    if (Object.keys(errors).length) throw validation(errors)
+    const user = byId(db, id)
+    if (!user) throw new ApiError(404, 'Not Found')
+    if (user === me) throw new ApiError(403, 'CannotChangeOwnStatus', "You can't change your own status.")
+    if (user.me.roles.includes('Admin')) throw new ApiError(403, 'CannotSuspendAdmin', "Admins can't be suspended.")
+    user.me.status = status
+    save(db)
+    return { id, status }
+  },
+
+  async sendPasswordReset(id) {
+    await wait()
+    const db = load()
+    staff(db, ['Admin'])
+    const user = byId(db, id)
+    if (!user) throw new ApiError(404, 'Not Found')
+    if (!user.me.emailVerified)
+      throw new ApiError(409, 'EmailNotVerified', "This person hasn't verified their email, so a reset link can't be sent to it.")
+    const sent: Record<string, number[]> = JSON.parse(stubStorage().getItem(STAFF_RESETS_KEY) ?? '{}')
+    const recent = (sent[id] ?? []).filter((t) => Date.now() - t < HOUR_MS)
+    if (recent.length >= RESETS_PER_PERSON_PER_HOUR)
+      throw new ApiError(429, 'TooManyResets', 'A reset link was sent to this person several times in the last hour. Try again later.')
+    sent[id] = [...recent, Date.now()]
+    stubStorage().setItem(STAFF_RESETS_KEY, JSON.stringify(sent))
+    const token = crypto.randomUUID()
+    db.resetTokens[token] = user.me.email
+    save(db)
+    console.warn(`[DEV EMAIL] Password reset: ${location.origin}/reset-password?email=${encodeURIComponent(user.me.email)}&token=${token}`)
+  },
+}
+

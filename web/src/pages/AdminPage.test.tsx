@@ -1,10 +1,11 @@
 import { screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { stubAuthApi } from '@village/client/api/stubAuthApi'
 import { stubCommunityApi } from '@village/client/api/stubCommunityApi'
 import { STUB_SLEEP_ID, stubPostApi } from '@village/client/api/stubPostApi'
 import { signInDemo } from '../test/family'
 import { renderApp } from '../test/renderApp'
-import { signInDemoAs } from '../test/staff'
+import { signInDemoAs, signInWriter, WRITER, writerPosts } from '../test/staff'
 
 describe('Admin (/admin)', () => {
   it('is only for Admins', async () => {
@@ -55,5 +56,86 @@ describe('Admin (/admin)', () => {
     expect(await screen.findByRole('link', { name: 'Communities' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Review' })).not.toBeInTheDocument()
+  })
+})
+
+describe('Admin → People', () => {
+  // Wren exists (a Parent in Sleep); Dana is signed in as an Admin.
+  async function wrenAndAdmin() {
+    await writerPosts('Hello')
+    await signInDemoAs('Admin')
+    return renderApp('/admin')
+  }
+  const people = () => screen.findByRole('region', { name: 'People' })
+  const personCard = async (name: string) =>
+    (await within(await people()).findAllByRole('listitem')).find((li) => li.textContent?.includes(name))!
+
+  it('finds people by part of their email or name, and by status', async () => {
+    const { user } = await wrenAndAdmin()
+    const section = await people()
+    expect(await within(section).findByText('2 people')).toBeInTheDocument()
+
+    await user.type(within(section).getByLabelText('Email or name'), 'wren')
+    await user.click(within(section).getByRole('button', { name: 'Search' }))
+    expect(await within(section).findByText('1 person')).toBeInTheDocument()
+    const wren = await personCard('Wren')
+    expect(wren).toHaveTextContent(WRITER.email)
+    expect(wren).toHaveTextContent('Active')
+
+    await user.selectOptions(within(section).getByLabelText('Status'), 'suspended')
+    await user.click(within(section).getByRole('button', { name: 'Search' }))
+    expect(await within(section).findByText('Nobody matches that search.')).toBeInTheDocument()
+  })
+
+  it('suspends with a reason, and lifts it; the suspended person can no longer post', async () => {
+    const { user } = await wrenAndAdmin()
+    await user.click(within(await personCard('Wren')).getByRole('button', { name: 'Suspend Wren' }))
+    const dialog = screen.getByRole('alertdialog', { name: 'Suspend Wren?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Suspend' }))
+    expect(within(dialog).getByText('Give a reason first.')).toBeInTheDocument()
+
+    await user.type(within(dialog).getByLabelText(/Reason/), 'Rude replies')
+    await user.click(within(dialog).getByRole('button', { name: 'Suspend' }))
+    expect(await screen.findByText('Wren is suspended.')).toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(await personCard('Wren')).toHaveTextContent('Suspended')
+
+    await signInWriter()
+    await expect(stubPostApi.createPost(STUB_SLEEP_ID, { body: 'Still here?' })).rejects.toMatchObject({ title: 'AccountSuspended' })
+    await stubAuthApi.logout()
+    await signInDemoAs('Admin')
+
+    await user.click(within(await personCard('Wren')).getByRole('button', { name: 'Lift suspension: Wren' }))
+    const lift = screen.getByRole('alertdialog', { name: "Lift Wren's suspension?" })
+    await user.type(within(lift).getByLabelText(/Reason/), 'Talked it through')
+    await user.click(within(lift).getByRole('button', { name: 'Lift suspension' }))
+    expect(await screen.findByText('Wren can post again.')).toBeInTheDocument()
+    expect(await personCard('Wren')).toHaveTextContent('Active')
+  })
+
+  it("offers no Suspend for yourself or other Admins", async () => {
+    await wrenAndAdmin()
+    const dana = await personCard('Dana')
+    expect(dana).toHaveTextContent('Dana (You)')
+    expect(within(dana).queryByRole('button', { name: /Suspend/ })).not.toBeInTheDocument()
+    expect(within(dana).getByRole('button', { name: 'Send reset link to Dana' })).toBeInTheDocument()
+  })
+
+  it('sends a reset link, and says when too many were sent', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { user } = await wrenAndAdmin()
+    const send = async () => {
+      await user.click(within(await personCard('Wren')).getByRole('button', { name: 'Send reset link to Wren' }))
+      const dialog = screen.getByRole('alertdialog', { name: 'Send Wren a reset link?' })
+      await user.click(within(dialog).getByRole('button', { name: 'Send reset link' }))
+      return dialog
+    }
+    for (let i = 0; i < 3; i++) {
+      await send()
+      expect(await screen.findByText('A reset link is on its way to Wren.')).toBeInTheDocument()
+    }
+    const dialog = await send()
+    expect(await within(dialog).findByText(/sent to them several times in the last hour/)).toBeInTheDocument()
+    warn.mockRestore()
   })
 })
