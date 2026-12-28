@@ -55,8 +55,11 @@ The first run takes about 15 minutes. It prints the site's address; with the dem
 - **Real video uploads:** the image uses the fake video provider, so uploads don't reach a video service.
   For Bunny Stream set `Video__Provider=Bunny` and the `Video__Bunny__*` settings (keys as Key Vault
   references), see `.env.example`.
-- **Email:** messages are only logged (`LogEmailSender`), so password-reset and verification emails are not
-  sent. Azure Communication Services is the planned sender.
+- **Email:** off unless you deploy with `EMAIL=true`, which adds Azure Communication Services Email (an
+  Azure-managed sender domain, `DoNotReply@<id>.azurecomm.net`; billed per email) and sets
+  `Email__Provider=Azure` with the connection string in Key Vault. Without it nothing is sent, and in
+  Production the log says an email was skipped without writing the link. A custom sender domain needs DNS
+  records and isn't set up.
 - **Custom domain and TLS certificate, alerts (ntfy), monitoring (Application Insights), a staging slot,
   CI/CD from GitHub,** and private networking (VNet) for the database.
 - PostgreSQL 17 on Azure (local development uses 18); the migrations use nothing 18-only.

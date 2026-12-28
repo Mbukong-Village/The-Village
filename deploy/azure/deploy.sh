@@ -6,7 +6,8 @@
 #   ADMIN_EMAIL=you@example.com deploy/azure/deploy.sh
 #
 # Settings (environment variables): ADMIN_EMAIL (required), RESOURCE_GROUP (village-rg), LOCATION (eastus),
-# APP_NAME (village), DEMO (true: demo creators and fake videos). Generated passwords are kept in
+# APP_NAME (village), DEMO (true: demo creators and fake videos), EMAIL (false; true sends real verification
+# and reset emails through Azure Communication Services, billed per email). Generated passwords are kept in
 # deploy/azure/.secrets.env (git-ignored) so later runs reuse them; they are also in the Key Vault.
 set -euo pipefail
 
@@ -17,6 +18,7 @@ RESOURCE_GROUP="${RESOURCE_GROUP:-village-rg}"
 LOCATION="${LOCATION:-eastus}"
 APP_NAME="${APP_NAME:-village}"
 DEMO="${DEMO:-true}"
+EMAIL="${EMAIL:-false}"
 
 command -v az >/dev/null || { echo "Install the Azure CLI first: brew install azure-cli" >&2; exit 1; }
 az account show --query "{subscription:name}" -o tsv >/dev/null || { echo "Run: az login" >&2; exit 1; }
@@ -44,7 +46,7 @@ JSON
 
 echo "==> Infrastructure (about 10 minutes the first time)"
 out="$(az deployment group create -g "$RESOURCE_GROUP" -n village -f "$here/main.bicep" \
-  -p @"$params" -p appName="$APP_NAME" adminEmail="$ADMIN_EMAIL" demo="$DEMO" imageTag="$tag" \
+  -p @"$params" -p appName="$APP_NAME" adminEmail="$ADMIN_EMAIL" demo="$DEMO" email="$EMAIL" imageTag="$tag" \
   --query properties.outputs -o json)"
 registry="$(echo "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["registryName"]["value"])')"
 webapp="$(echo "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["webAppName"]["value"])')"

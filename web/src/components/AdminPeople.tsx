@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { adminUserApi } from '../api/adminUserApi'
-import type { UserSummary } from '@village/client/api/types'
+import { ASSIGNABLE_ROLES, type AssignableRole, type UserSummary } from '@village/client/api/types'
 import { useAuth } from '../auth/AuthContext'
-import { PEOPLE_TEXT as T, STATUS_LABEL, STATUS_REASON_MAX, peopleError, whoIs } from '../lib/adminUserText'
+import { FIXED_ROLES, PEOPLE_TEXT as T, ROLE_HINT, STATUS_LABEL, STATUS_REASON_MAX, peopleError, whoIs } from '../lib/adminUserText'
 import { useLoad } from '../lib/useLoad'
 import { Alert } from './Alert'
 import { Button } from './Button'
@@ -12,18 +12,27 @@ import { TextField } from './TextField'
 
 const PAGE_SIZE = 20
 type Status = UserSummary['status']
-interface Search { q: string; status: Status | ''; page: number }
-type Asking = { kind: 'status'; user: UserSummary; to: 'suspended' | 'active' } | { kind: 'reset'; user: UserSummary }
+interface Draft { q: string; status: Status | ''; waiting: boolean }
+interface Search extends Draft { page: number }
+type Asking =
+  | { kind: 'status'; user: UserSummary; to: 'suspended' | 'active' }
+  | { kind: 'reset'; user: UserSummary }
+  | { kind: 'approve' | 'reject'; user: UserSummary; role: string }
+  | { kind: 'roles'; user: UserSummary }
 
-// Admin page → People: find someone, suspend or lift, send a reset link (GET /users,
-// PATCH /users/{id}/status, POST /users/{id}/password-reset).
+const assignable = (roles: string[]) => roles.filter((r): r is AssignableRole => (ASSIGNABLE_ROLES as readonly string[]).includes(r))
+
+// Admin page → People: find someone, suspend or lift, send a reset link, change roles and decide role
+// requests (GET /users, PATCH /users/{id}/status, POST /users/{id}/password-reset, PUT /users/{id}/roles,
+// POST /users/{id}/role-requests/{role}/reject).
 export function AdminPeople() {
   const { user: me } = useAuth()
-  const [draft, setDraft] = useState<{ q: string; status: Status | '' }>({ q: '', status: '' })
-  const [search, setSearch] = useState<Search>({ q: '', status: '', page: 1 })
+  const [draft, setDraft] = useState<Draft>({ q: '', status: '', waiting: false })
+  const [search, setSearch] = useState<Search>({ q: '', status: '', waiting: false, page: 1 })
   const [reload, setReload] = useState(0)
   const people = useLoad(`people:${JSON.stringify(search)}:${reload}`, () => adminUserApi.listUsers({
-    q: search.q || undefined, status: search.status || undefined, page: search.page, pageSize: PAGE_SIZE,
+    q: search.q || undefined, status: search.status || undefined, requests: search.waiting ? 'pending' : undefined,
+    page: search.page, pageSize: PAGE_SIZE,
   }))
   const [asking, setAsking] = useState<Asking>()
   const [done, setDone] = useState<string>()
@@ -32,6 +41,11 @@ export function AdminPeople() {
     e.preventDefault()
     setDone(undefined)
     setSearch({ ...draft, q: draft.q.trim(), page: 1 })
+  }
+
+  function ask(next: Asking) {
+    setDone(undefined)
+    setAsking(next)
   }
 
   function finished(message: string) {
@@ -57,6 +71,10 @@ export function AdminPeople() {
           </select>
         </div>
         <Button variant="secondary">{T.search}</Button>
+        <label className="checkbox people-waiting">
+          <input type="checkbox" checked={draft.waiting} onChange={(e) => setDraft((d) => ({ ...d, waiting: e.target.checked }))} />
+          {T.waitingOnly}
+        </label>
       </form>
 
       {done && <Alert kind="success">{done}</Alert>}
@@ -81,15 +99,32 @@ export function AdminPeople() {
                       </div>
                       <p className={`badge${u.status === 'suspended' ? ' badge-danger' : ''}`}>{STATUS_LABEL[u.status]}</p>
                     </div>
-                    <p className="muted">{u.roles.length ? u.roles.join(', ') : 'No role yet'}</p>
+                    <p className="muted">{u.roles.length ? u.roles.join(', ') : T.noRole}</p>
+                    {u.pendingRoles.length > 0 && (
+                      <div className="person-request">
+                        <p>{T.waiting(u.pendingRoles)}</p>
+                        <div className="person-actions">
+                          {u.pendingRoles.map((role) => (
+                            <span key={role} className="person-actions">
+                              <Button type="button" label={`${T.approve(role)}: ${whoIs(u)}`}
+                                onClick={() => ask({ kind: 'approve', user: u, role })}>{T.approve(role)}</Button>
+                              <Button type="button" variant="secondary" label={`${T.reject(role)}: ${whoIs(u)}`}
+                                onClick={() => ask({ kind: 'reject', user: u, role })}>{T.reject(role)}</Button>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     <div className="person-actions">
                       {!isMe && !isAdmin && (u.status === 'suspended'
                         ? <Button type="button" variant="secondary" label={`${T.lift}: ${whoIs(u)}`}
-                          onClick={() => { setDone(undefined); setAsking({ kind: 'status', user: u, to: 'active' }) }}>{T.lift}</Button>
+                          onClick={() => ask({ kind: 'status', user: u, to: 'active' })}>{T.lift}</Button>
                         : <Button type="button" variant="danger" label={`${T.suspend} ${whoIs(u)}`}
-                          onClick={() => { setDone(undefined); setAsking({ kind: 'status', user: u, to: 'suspended' }) }}>{T.suspend}</Button>)}
+                          onClick={() => ask({ kind: 'status', user: u, to: 'suspended' })}>{T.suspend}</Button>)}
+                      <Button type="button" variant="secondary" label={`${T.changeRoles}: ${whoIs(u)}`}
+                        onClick={() => ask({ kind: 'roles', user: u })}>{T.changeRoles}</Button>
                       <Button type="button" variant="secondary" label={`${T.sendReset} to ${whoIs(u)}`}
-                        onClick={() => { setDone(undefined); setAsking({ kind: 'reset', user: u }) }}>{T.sendReset}</Button>
+                        onClick={() => ask({ kind: 'reset', user: u })}>{T.sendReset}</Button>
                     </div>
                   </li>
                 )
@@ -113,6 +148,17 @@ export function AdminPeople() {
       )}
       {asking?.kind === 'reset' && (
         <ResetDialog user={asking.user} onCancel={() => setAsking(undefined)} onDone={() => finished(T.resetSent(whoIs(asking.user)))} />
+      )}
+      {asking?.kind === 'approve' && (
+        <ApproveDialog user={asking.user} role={asking.role} onCancel={() => setAsking(undefined)}
+          onDone={() => finished(T.approved(whoIs(asking.user), asking.role))} />
+      )}
+      {asking?.kind === 'reject' && (
+        <RejectDialog user={asking.user} role={asking.role} onCancel={() => setAsking(undefined)}
+          onDone={() => finished(T.rejected(whoIs(asking.user), asking.role))} />
+      )}
+      {asking?.kind === 'roles' && (
+        <RolesDialog user={asking.user} onCancel={() => setAsking(undefined)} onDone={() => finished(T.rolesSaved(whoIs(asking.user)))} />
       )}
     </section>
   )
@@ -170,6 +216,83 @@ function ResetDialog({ user, onCancel, onDone }: { user: UserSummary; onCancel: 
     <ConfirmDialog title={T.resetTitle(whoIs(user))} confirmLabel={T.sendReset} busyLabel={T.sending} busy={busy}
       confirmVariant="primary" onConfirm={() => void confirm()} onCancel={onCancel}>
       <p>{T.resetBody}</p>
+      {error && <Alert kind="error">{error}</Alert>}
+    </ConfirmDialog>
+  )
+}
+
+// Runs one call for a dialog: busy while it runs, the friendly error if it fails.
+function useAction() {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  async function run(call: () => Promise<unknown>, onDone: () => void) {
+    setBusy(true)
+    setError(undefined)
+    try {
+      await call()
+      onDone()
+    } catch (err) {
+      setError(peopleError(err))
+      setBusy(false)
+    }
+  }
+  return { busy, error, setError, run }
+}
+
+function ApproveDialog({ user, role, onCancel, onDone }: { user: UserSummary; role: string; onCancel: () => void; onDone: () => void }) {
+  const { busy, error, run } = useAction()
+  // Approving is granting the role: the roles they have, plus this one.
+  const roles = assignable([...user.roles, role])
+  return (
+    <ConfirmDialog title={T.approveTitle(whoIs(user), role)} confirmLabel={T.approve(role)} busyLabel={T.approving} busy={busy}
+      confirmVariant="primary" onConfirm={() => void run(() => adminUserApi.setUserRoles(user.id, roles), onDone)} onCancel={onCancel}>
+      <p>{T.approveBody(role)}</p>
+      {error && <Alert kind="error">{error}</Alert>}
+    </ConfirmDialog>
+  )
+}
+
+function RejectDialog({ user, role, onCancel, onDone }: { user: UserSummary; role: string; onCancel: () => void; onDone: () => void }) {
+  const [reason, setReason] = useState('')
+  const { busy, error, setError, run } = useAction()
+
+  function confirm() {
+    const trimmed = reason.trim()
+    if (!trimmed) return setError(T.reasonMissing)
+    if (trimmed.length > STATUS_REASON_MAX) return setError(T.reasonTooLong)
+    void run(() => adminUserApi.rejectRoleRequest(user.id, role, trimmed), onDone)
+  }
+
+  return (
+    <ConfirmDialog title={T.rejectTitle(whoIs(user), role)} confirmLabel={T.reject(role)} busyLabel={T.rejecting} busy={busy}
+      confirmVariant="danger" onConfirm={confirm} onCancel={onCancel}>
+      <p>{T.rejectBody}</p>
+      <TextField label={T.reasonLabel} name="reject-reason" multiline required value={reason} onChange={setReason}
+        hint={T.reasonHint} error={error} />
+    </ConfirmDialog>
+  )
+}
+
+function RolesDialog({ user, onCancel, onDone }: { user: UserSummary; onCancel: () => void; onDone: () => void }) {
+  const [roles, setRoles] = useState<AssignableRole[]>(assignable(user.roles))
+  const { busy, error, run } = useAction()
+  const fixed = user.roles.filter((r) => FIXED_ROLES.includes(r))
+  const toggle = (role: AssignableRole, on: boolean) =>
+    setRoles((rs) => (on ? [...rs, role] : rs.filter((r) => r !== role)))
+
+  return (
+    <ConfirmDialog title={T.rolesTitle(whoIs(user))} confirmLabel={T.saveRoles} busyLabel={T.saving} busy={busy}
+      confirmVariant="primary" onConfirm={() => void run(() => adminUserApi.setUserRoles(user.id, roles), onDone)} onCancel={onCancel}>
+      <fieldset className="role-choices">
+        <legend>{T.rolesLegend}</legend>
+        {ASSIGNABLE_ROLES.map((role) => (
+          <label key={role} className="check">
+            <input type="checkbox" checked={roles.includes(role)} disabled={busy} onChange={(e) => toggle(role, e.target.checked)} />
+            <span>{role}<span className="muted role-hint">{ROLE_HINT[role]}</span></span>
+          </label>
+        ))}
+      </fieldset>
+      {fixed.length > 0 && <p className="muted">{T.rolesFixed(fixed)}</p>}
       {error && <Alert kind="error">{error}</Alert>}
     </ConfirmDialog>
   )

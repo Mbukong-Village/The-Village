@@ -48,6 +48,22 @@ describe('Admin user calls (real client)', () => {
     expect(fetchFn.mock.calls[1][1]).toMatchObject({ method: 'POST', body: undefined })
   })
 
+  it('replaces roles, rejects a request, and filters to waiting requests', async () => {
+    const me = { id: 'u1', roles: ['Specialist'] }
+    const { api, fetchFn } = client(json(200, me), new Response(null, { status: 204 }), json(200, { page: 1, pageSize: 20, total: 0, items: [] }))
+    expect(await api.setUserRoles('u1', ['Specialist'])).toEqual(me)
+    expect(fetchFn.mock.calls[0][0]).toBe('http://api.test/api/v1/users/u1/roles')
+    expect(fetchFn.mock.calls[0][1]).toMatchObject({ method: 'PUT' })
+    expect(JSON.parse(fetchFn.mock.calls[0][1]!.body as string)).toEqual(['Specialist'])
+
+    await api.rejectRoleRequest('u1', 'Specialist', 'No licence')
+    expect(fetchFn.mock.calls[1][0]).toBe('http://api.test/api/v1/users/u1/role-requests/Specialist/reject')
+    expect(JSON.parse(fetchFn.mock.calls[1][1]!.body as string)).toEqual({ reason: 'No licence' })
+
+    await api.listUsers({ requests: 'pending' })
+    expect(fetchFn.mock.calls[2][0]).toBe('http://api.test/api/v1/users?requests=pending')
+  })
+
   it('turns refusals into ApiError codes', async () => {
     const { api } = client(json(403, { title: 'CannotSuspendAdmin', status: 403 }))
     expect(await code(api.setUserStatus('u1', 'suspended', 'x'))).toBe('403 CannotSuspendAdmin')
@@ -115,5 +131,36 @@ describe('Admin user calls (stand-in)', () => {
     stubSetRoles(DEMO.email, ['Parent', 'Moderator'])
     expect(await code(stubAdminUserApi.sendPasswordReset(wren))).toBe('403 Forbidden')
     warn.mockRestore()
+  })
+
+  it('lets an Admin approve or reject a Specialist request, and change roles, keeping Admin', async () => {
+    const wren = await wrenAndDanaAs('Admin')
+    const dana = stubSignedInUser()!.id
+    await stubAuthApi.logout()
+    await stubAuthApi.register({ email: 'sam@village.test', password: 'Sam!pass12', dateOfBirth: '1985-01-01', role: 'Specialist' })
+    await stubAuthApi.register({ email: 'kim@village.test', password: 'Kim!pass12', dateOfBirth: '1985-01-01', role: 'Specialist' })
+    await stubAuthApi.login(DEMO.email, DEMO.password)
+
+    const waiting = await stubAdminUserApi.listUsers({ requests: 'pending' })
+    expect(waiting.items.map((u) => u.email)).toEqual(['sam@village.test', 'kim@village.test'])
+    expect(waiting.items[0].pendingRoles).toEqual(['Specialist'])
+    const [sam, kim] = waiting.items.map((u) => u.id)
+
+    const approved = await stubAdminUserApi.setUserRoles(sam, ['Specialist'])
+    expect(approved.roles).toEqual(['Specialist'])
+    expect(approved.pendingRoles).toEqual([])
+
+    expect(await code(stubAdminUserApi.rejectRoleRequest(kim, 'Specialist', ' '))).toBe('400 One or more validation errors occurred.')
+    await stubAdminUserApi.rejectRoleRequest(kim, 'specialist', 'No licence')
+    expect(await code(stubAdminUserApi.rejectRoleRequest(kim, 'Specialist', 'Again'))).toBe('404 Not Found')
+    expect((await stubAdminUserApi.listUsers({ requests: 'pending' })).items).toEqual([])
+
+    expect((await stubAdminUserApi.setUserRoles(wren, ['Parent', 'Moderator'])).roles).toEqual(['Moderator', 'Parent'])
+    expect((await stubAdminUserApi.setUserRoles(dana, ['Parent'])).roles).toEqual(['Admin', 'Parent'])
+    expect(await code(stubAdminUserApi.setUserRoles(wren, ['Admin' as never]))).toBe('400 One or more validation errors occurred.')
+
+    stubSetRoles(DEMO.email, ['Parent', 'Moderator'])
+    expect(await code(stubAdminUserApi.setUserRoles(wren, ['Parent']))).toBe('403 Forbidden')
+    expect(await code(stubAdminUserApi.rejectRoleRequest(kim, 'Specialist', 'x'))).toBe('403 Forbidden')
   })
 })

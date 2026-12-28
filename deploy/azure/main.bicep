@@ -22,6 +22,12 @@ param demo bool = true
 @secure()
 param demoPassword string = ''
 
+@description('Send real verification and reset emails with Azure Communication Services Email (billed per email). Off: links only go to the log, which in Production holds no links.')
+param email bool = false
+
+@description('Where Communication Services keeps email data at rest.')
+param emailDataLocation string = 'United States'
+
 @description('Container image tag in the registry (deploy.sh builds it).')
 param imageTag string = 'latest'
 
@@ -103,6 +109,40 @@ resource demoSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (demo) {
   properties: { value: demoPassword }
 }
 
+// Email (Email:Provider=Azure): an Email Communication Service with an Azure-managed domain (sender
+// DoNotReply@<id>.azurecomm.net, no DNS to set up) linked to a Communication Services resource. The
+// connection string is kept only in Key Vault. Tracking is off: no pixels or rewritten links.
+resource emailService 'Microsoft.Communication/emailServices@2023-04-01' = if (email) {
+  name: 'ecs-${appName}-${suffix}'
+  location: 'global'
+  properties: { dataLocation: emailDataLocation }
+}
+
+resource emailDomain 'Microsoft.Communication/emailServices/domains@2023-04-01' = if (email) {
+  parent: emailService
+  name: 'AzureManagedDomain'
+  location: 'global'
+  properties: {
+    domainManagement: 'AzureManaged'
+    userEngagementTracking: 'Disabled'
+  }
+}
+
+resource communication 'Microsoft.Communication/communicationServices@2023-04-01' = if (email) {
+  name: 'acs-${appName}-${suffix}'
+  location: 'global'
+  properties: {
+    dataLocation: emailDataLocation
+    linkedDomains: [ emailDomain.id ]
+  }
+}
+
+resource emailSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (email) {
+  parent: vault
+  name: 'email-connection'
+  properties: { value: email ? communication.listKeys().primaryConnectionString : '' }
+}
+
 // Pictures in posts and comments (SPEC.md "Pictures in posts and comments"): a private container,
 // reached only with the app's managed identity (no account keys, no public access). The app hands out
 // read-only links signed with a user delegation key that last 15 minutes. Deleted pictures are gone at
@@ -168,6 +208,12 @@ var demoSettings = demo ? [
   { name: 'Video__FakeSampleStreamUrl', value: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8' }
 ] : []
 
+var emailSettings = email ? [
+  { name: 'Email__Provider', value: 'Azure' }
+  { name: 'Email__FromAddress', value: 'DoNotReply@${emailDomain.properties.mailFromSenderDomain}' }
+  { name: 'Email__ConnectionString', value: '@Microsoft.KeyVault(SecretUri=${kvRef}/email-connection)' }
+] : []
+
 resource web 'Microsoft.Web/sites@2023-12-01' = {
   name: '${appName}-${suffix}'
   location: location
@@ -184,7 +230,7 @@ resource web 'Microsoft.Web/sites@2023-12-01' = {
       ftpsState: 'Disabled'
       minTlsVersion: '1.2'
       http20Enabled: true
-      appSettings: concat(baseSettings, demoSettings)
+      appSettings: concat(baseSettings, demoSettings, emailSettings)
     }
   }
 }
@@ -222,4 +268,6 @@ resource webUsesPictures 'Microsoft.Authorization/roleAssignments@2022-04-01' = 
 output registryName string = acr.name
 output storageAccountName string = storage.name
 output webAppName string = web.name
+output emailSender string = email ? 'DoNotReply@${emailDomain.properties.mailFromSenderDomain}' : ''
+
 output url string = 'https://${web.properties.defaultHostName}'

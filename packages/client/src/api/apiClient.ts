@@ -7,7 +7,7 @@ import type { ModerationApi } from './moderationApi'
 import type { VideoApi } from './videoApi'
 import { sendImage } from './uploadFile'
 import {
-  type AccountExport, type UserPage, type UserQuery, type UserStatusChange,
+  type AccountExport, type AssignableRole, type UserPage, type UserQuery, type UserStatusChange,
   ApiError, type Child, type ChildRequest, type Community, type CommunityPage, type CommunityQuery, type Dashboard, type FamilyGroups, type Me, type RegisterRequest,
   type RegisterResult,  type UpdateProfileRequest, type HouseRules, type Post, type PostPage, type PostRequest,
   type ReportReason, type Comment, type CommentLike, type CommentPage, type PostLike, type ReviewDecision, type ReviewQueue,
@@ -46,6 +46,10 @@ export function createApiClient(
     listUsers: (query: UserQuery = {}) => request<UserPage>('GET', `/users${userQueryString(query)}`),
     setUserStatus: (id: string, status: 'suspended' | 'active', reason: string) =>
       request<UserStatusChange>('PATCH', `/users/${encodeURIComponent(id)}/status`, { status, reason }),
+    setUserRoles: (id: string, roles: AssignableRole[]) =>
+      request<Me>('PUT', `/users/${encodeURIComponent(id)}/roles`, roles),
+    rejectRoleRequest: (id: string, role: string, reason: string) =>
+      request('POST', `/users/${encodeURIComponent(id)}/role-requests/${encodeURIComponent(role)}/reject`, { reason }),
     sendPasswordReset: (id: string) => request('POST', `/users/${encodeURIComponent(id)}/password-reset`),
     forgotPassword: (email: string) => request('POST', '/auth/forgot-password', { email }),
     resendVerification: () => request('POST', '/auth/resend-verification'),
@@ -140,6 +144,7 @@ function userQueryString(query: UserQuery): string {
   if (query.pageSize) params.set('pageSize', String(query.pageSize))
   if (query.q?.trim()) params.set('q', query.q.trim())
   if (query.status) params.set('status', query.status)
+  if (query.requests) params.set('requests', query.requests)
   const s = params.toString()
   return s ? `?${s}` : ''
 }

@@ -9,6 +9,7 @@ public static class AuditActions
 {
     public const string UserRolesChanged = "user.roles.changed";
     public const string UserDeleted = "user.deleted";
+    public const string RoleRequestRejected = "user.role_request.rejected";
     public const string UserSuspended = "moderation.user.suspended";
     public const string UserSuspensionLifted = "moderation.user.lifted";
     public const string PasswordResetSent = "user.password_reset.sent";

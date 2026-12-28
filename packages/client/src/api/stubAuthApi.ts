@@ -1,6 +1,6 @@
 import type { AdminUserApi } from './adminUserApi'
 import type { AuthApi } from './authApi'
-import { ApiError, type Me, type RegisterRequest, type UpdateProfileRequest, type UserSummary } from './types'
+import { ApiError, ASSIGNABLE_ROLES, type Me, type RegisterRequest, type UpdateProfileRequest, type UserSummary } from './types'
 import { MINIMUM_AGE, ageOn, isStrongPassword } from '../lib/rules'
 import { stubDelay, stubStorage } from './stubStorage'
 import { stubPersonalDataParts } from './stubPersonalData'
@@ -299,10 +299,12 @@ export const stubAdminUserApi: AdminUserApi = {
     const all = Object.values(db.users)
       .filter((u) => !q || u.me.email.includes(q) || (u.me.profile?.displayName ?? '').toLowerCase().includes(q))
       .filter((u) => !query.status || u.me.status === query.status)
+      .filter((u) => !query.requests || u.me.pendingRoles.length > 0)
       .sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''))
     const items: UserSummary[] = all.slice((page - 1) * pageSize, page * pageSize).map((u) => ({
       id: u.me.id, email: u.me.email, status: u.me.status, emailVerified: u.me.emailVerified,
       roles: [...u.me.roles].sort(), displayName: u.me.profile?.displayName ?? null, createdAt: u.createdAt ?? new Date(0).toISOString(),
+      pendingRoles: [...u.me.pendingRoles].sort(),
     }))
     return { page, pageSize, total: all.length, items }
   },
@@ -323,6 +325,35 @@ export const stubAdminUserApi: AdminUserApi = {
     user.me.status = status
     save(db)
     return { id, status }
+  },
+
+  async setUserRoles(id, roles) {
+    await wait()
+    const db = load()
+    staff(db, ['Admin'])
+    const unknown = roles.filter((r) => !(ASSIGNABLE_ROLES as readonly string[]).includes(r))
+    if (unknown.length) throw validation({ roles: [`Unknown role(s): ${unknown.join(', ')}.`] })
+    const user = byId(db, id)
+    if (!user) throw new ApiError(404, 'Not Found')
+    // Admin (configuration) and Creator (its own endpoint) stay as they are.
+    const kept = user.me.roles.filter((r) => r === 'Admin' || r === 'Creator')
+    user.me.roles = [...new Set([...kept, ...roles])].sort()
+    user.me.pendingRoles = user.me.pendingRoles.filter((r) => !roles.includes(r as never))
+    save(db)
+    return structuredClone(user.me)
+  },
+
+  async rejectRoleRequest(id, role, reason) {
+    await wait()
+    const db = load()
+    staff(db, ['Admin'])
+    const trimmed = reason?.trim() ?? ''
+    if (!trimmed || trimmed.length > MAX_STATUS_REASON) throw validation({ reason: [`Give a reason of 1 to ${MAX_STATUS_REASON} characters.`] })
+    const user = byId(db, id)
+    const pending = user?.me.pendingRoles.find((r) => r.toLowerCase() === role.toLowerCase())
+    if (!user || !pending) throw new ApiError(404, 'Not Found')
+    user.me.pendingRoles = user.me.pendingRoles.filter((r) => r !== pending)
+    save(db)
   },
 
   async sendPasswordReset(id) {

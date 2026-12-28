@@ -1,6 +1,7 @@
 using System.Threading.RateLimiting;
 using Api.Data;
 using Api.Data.Entities;
+using Api.Email;
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
@@ -39,7 +40,20 @@ public static class AuthSetup
             .AddEntityFrameworkStores<AppDbContext>()
             .AddClaimsPrincipalFactory<VillageClaimsFactory>();
 
-        services.AddTransient<IEmailSender<User>, LogEmailSender>();
+        // Azure settings are checked at startup, so a missing sender fails the deploy, not the first email.
+        services.AddOptions<EmailSettings>().Bind(config.GetSection("Email"))
+            .Validate(e => !string.Equals(e.Provider, EmailSettings.Azure, StringComparison.OrdinalIgnoreCase)
+                || (!string.IsNullOrWhiteSpace(e.FromAddress)
+                    && (!string.IsNullOrWhiteSpace(e.ConnectionString) || e.Endpoint?.StartsWith("https://", StringComparison.OrdinalIgnoreCase) == true)),
+                "Email:Provider=Azure needs Email:FromAddress and Email:Endpoint (https) or Email__ConnectionString.")
+            .ValidateOnStart();
+        var emailProvider = config["Email:Provider"] ?? EmailSettings.Log;
+        if (string.Equals(emailProvider, EmailSettings.Azure, StringComparison.OrdinalIgnoreCase))
+            services.AddSingleton<IEmailSender<User>, AzureEmailSender>();
+        else if (string.Equals(emailProvider, EmailSettings.Log, StringComparison.OrdinalIgnoreCase))
+            services.AddTransient<IEmailSender<User>, LogEmailSender>();
+        else
+            throw new InvalidOperationException($"Email:Provider must be {EmailSettings.Log} or {EmailSettings.Azure}.");
 
         services.ConfigureApplicationCookie(o =>
         {

@@ -12,7 +12,7 @@ namespace Api.Endpoints;
 
 public record UserSummary(
     Guid Id, string Email, string Status, bool EmailVerified,
-    IReadOnlyList<string> Roles, string? DisplayName, DateTimeOffset CreatedAt);
+    IReadOnlyList<string> Roles, string? DisplayName, DateTimeOffset CreatedAt, IReadOnlyList<string> PendingRoles);
 
 public record UserPage(int Page, int PageSize, int Total, IReadOnlyList<UserSummary> Items);
 
@@ -25,6 +25,7 @@ public static class AdminUserEndpoints
         users.MapGet("/{id:guid}", GetUser);
         users.MapPut("/{id:guid}/roles", ReplaceRoles);
         users.MapPut("/{id:guid}/creator", SetCreator);
+        users.MapPost("/{id:guid}/role-requests/{role}/reject", RejectRoleRequest);
         users.MapPost("/{id:guid}/password-reset", SendPasswordReset).RequireRateLimiting(RateLimitSettings.StaffPasswordReset);
         // Moderators may suspend too (SPEC.md Sprint 1 roles).
         api.MapGroup("/users").WithTags("Moderation").RequireAuthorization(Policies.ModeratorOnly)
@@ -35,8 +36,10 @@ public static class AdminUserEndpoints
     public const int SearchMax = 200;
 
     // GET /users?page=1&pageSize=20&q=&status=: oldest first. q matches part of the email or the display
-    // name, ignoring case; status is pending, active or suspended.
-    private static async Task<IResult> ListUsers(AppDbContext db, int page = 1, int pageSize = 20, string? q = null, string? status = null)
+    // name, ignoring case; status is pending, active or suspended; requests=pending keeps only people with a
+    // role request (Specialist, picked at sign-up) waiting for an Admin.
+    private static async Task<IResult> ListUsers(
+        AppDbContext db, int page = 1, int pageSize = 20, string? q = null, string? status = null, string? requests = null)
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
@@ -58,6 +61,12 @@ public static class AdminUserEndpoints
                 return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["status"] = ["Use pending, active or suspended."] });
             query = query.Where(u => u.Status == wanted);
         }
+        if (!string.IsNullOrWhiteSpace(requests))
+        {
+            if (!string.Equals(requests.Trim(), "pending", StringComparison.OrdinalIgnoreCase))
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["requests"] = ["Use pending."] });
+            query = query.Where(u => db.RoleRequests.Any(r => r.UserId == u.Id && r.Status == RoleRequestStatus.Pending));
+        }
 
         var total = await query.CountAsync();
         var rows = await query
@@ -68,12 +77,14 @@ public static class AdminUserEndpoints
                 u.Id, u.Email, u.Status, u.EmailConfirmed, u.CreatedAt,
                 DisplayName = u.Profile != null ? u.Profile.DisplayName : null,
                 Roles = u.UserRoles.Select(ur => ur.Role.Name!).OrderBy(n => n).ToList(),
+                Pending = db.RoleRequests.Where(r => r.UserId == u.Id && r.Status == RoleRequestStatus.Pending)
+                    .Select(r => r.Role.Name!).OrderBy(n => n).ToList(),
             })
             .ToListAsync();
 
         var items = rows.Select(r => new UserSummary(
             r.Id, r.Email!, r.Status.ToString().ToLowerInvariant(), r.EmailConfirmed,
-            r.Roles, r.DisplayName, r.CreatedAt)).ToList();
+            r.Roles, r.DisplayName, r.CreatedAt, r.Pending)).ToList();
         return TypedResults.Ok(new UserPage(page, pageSize, total, items));
     }
 
@@ -170,6 +181,38 @@ public static class AdminUserEndpoints
             await db.SaveChangesAsync();
         }
         return TypedResults.Ok(await UserEndpoints.BuildMe(user, users, db));
+    }
+
+    public record RejectRequest(string? Reason);
+    public const int MaxRejectReasonLength = 500;
+
+    // POST /users/{id}/role-requests/{role}/reject  body: { reason }. Turns down a pending role request
+    // (approving is granting the role with PUT /users/{id}/roles). The reason is staff-written and kept only
+    // in the audit entry. No pending request for that role is 404.
+    private static async Task<IResult> RejectRoleRequest(
+        Guid id, string role, RejectRequest request, ClaimsPrincipal caller, UserManager<User> users, AppDbContext db, AuditLog audit)
+    {
+        var reason = request.Reason?.Trim();
+        if (string.IsNullOrEmpty(reason) || reason.Length > MaxRejectReasonLength)
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                { ["reason"] = [$"Give a reason of 1 to {MaxRejectReasonLength} characters."] });
+
+        var pending = await db.RoleRequests.Include(r => r.Role)
+            .Where(r => r.UserId == id && r.Status == RoleRequestStatus.Pending && r.Role.NormalizedName == role.ToUpperInvariant())
+            .ToListAsync();
+        if (pending.Count == 0) return TypedResults.NotFound();
+
+        var callerId = Guid.TryParse(users.GetUserId(caller), out var cid) ? cid : (Guid?)null;
+        var now = DateTimeOffset.UtcNow;
+        foreach (var r in pending)
+        {
+            r.Status = RoleRequestStatus.Rejected;
+            r.ReviewedBy = callerId;
+            r.ReviewedAt = now;
+        }
+        audit.Record(callerId, AuditActions.RoleRequestRejected, "user", id, new { role = pending[0].Role.Name, reason });
+        await db.SaveChangesAsync();
+        return TypedResults.NoContent();
     }
 
     public record StatusRequest(string? Status, string? Reason);

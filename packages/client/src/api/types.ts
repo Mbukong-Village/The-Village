@@ -484,6 +484,8 @@ export interface UserSummary {
   roles: string[]
   displayName: string | null
   createdAt: string
+  /** Roles asked for at sign-up (Specialist) and waiting for an Admin. */
+  pendingRoles: string[]
 }
 
 export interface UserPage {
@@ -499,7 +501,13 @@ export interface UserQuery {
   /** Part of an email or display name, any case, at most 200 characters. */
   q?: string
   status?: Me['status']
+  /** 'pending': only people with a role request waiting. */
+  requests?: 'pending'
 }
+
+/** Roles an Admin can give or take away. Admin comes from configuration; the Creator badge has its own reason. */
+export const ASSIGNABLE_ROLES = ['Parent', 'Mentor', 'Specialist', 'Moderator'] as const
+export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number]
 
 export interface UserStatusChange {
   id: string

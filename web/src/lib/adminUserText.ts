@@ -38,6 +38,36 @@ export const PEOPLE_TEXT = {
   sending: 'Sending…',
   resetSent: (who: string) => `A reset link is on its way to ${who}.`,
   you: 'You',
+  waitingOnly: 'Only people waiting for role approval',
+  noRole: 'No role yet',
+  waiting: (roles: string[]) => `Asked to be: ${roles.join(', ')}`,
+  approve: (role: string) => `Approve ${role}`,
+  reject: (role: string) => `Reject ${role}`,
+  changeRoles: 'Change roles',
+  approveTitle: (who: string, role: string) => `Approve ${who} as ${role}?`,
+  approveBody: (role: string) => `They get the ${role} role at once and can use what it opens.`,
+  approving: 'Approving…',
+  approved: (who: string, role: string) => `${who} is now a ${role}.`,
+  rejectTitle: (who: string, role: string) => `Reject ${who}'s ${role} request?`,
+  rejectBody: "The request is closed. They keep the roles they have, and can't see your reason.",
+  rejecting: 'Rejecting…',
+  rejected: (who: string, role: string) => `${who}'s ${role} request was rejected.`,
+  rolesTitle: (who: string) => `Change ${who}'s roles`,
+  rolesLegend: 'Roles',
+  rolesFixed: (roles: string[]) => `Kept as they are: ${roles.join(', ')} (Admin comes from configuration; the Creator badge is given separately).`,
+  saveRoles: 'Save roles',
+  saving: 'Saving…',
+  rolesSaved: (who: string) => `${who}'s roles are saved.`,
+}
+
+/** Roles shown but never changed here. */
+export const FIXED_ROLES = ['Admin', 'Creator']
+
+export const ROLE_HINT: Record<string, string> = {
+  Parent: 'Family dashboard, monthly groups and Topic communities.',
+  Mentor: 'Topic communities; usually given through a Mentor application.',
+  Specialist: 'Topic communities as a professional.',
+  Moderator: 'Reviews posts, comments and reports; can suspend people.',
 }
 
 export const STATUS_LABEL: Record<UserSummary['status'], string> = {
@@ -60,6 +90,7 @@ export function peopleError(err: unknown): string {
     if (err.status === 404) return "We couldn't find that person. Their account may have been deleted."
     if (err.status === 403) return 'Only Admins can do that.'
     if (err.status === 400 && err.fieldErrors.q) return 'Search for at most 200 characters.'
+    if (err.status === 400 && err.fieldErrors.roles) return err.fieldErrors.roles[0]
   }
   return 'Something went wrong. Try again.'
 }
