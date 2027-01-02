@@ -54,7 +54,7 @@ jobs:
     # npm workspaces: one lock file at the repo root covers the web app, the shared client and the phone app.
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 'lts/*'
       - name: Install (no install scripts)
