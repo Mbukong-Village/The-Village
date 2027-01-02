@@ -18,7 +18,7 @@ jobs:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0   # the whole history: a secret removed later is still leaked
       - name: gitleaks
@@ -32,7 +32,7 @@ jobs:
     name: .NET dependencies
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '11.0.x'
@@ -53,7 +53,7 @@ jobs:
     runs-on: ubuntu-latest
     # npm workspaces: one lock file at the repo root covers the web app, the shared client and the phone app.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 'lts/*'
